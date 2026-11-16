@@ -1468,3 +1468,19 @@ body {
     display: none;
   }
 }
+
+/* ---------- airports in the scenery panel ---------- */
+
+.airport-list dd {
+  display: grid;
+  gap: 1px;
+}
+
+.airport-name {
+  color: var(--text-primary);
+}
+
+.airport-place {
+  color: var(--text-muted);
+  font-size: 12px;
+}

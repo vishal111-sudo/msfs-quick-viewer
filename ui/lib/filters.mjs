@@ -31,9 +31,19 @@ export const SCENERY_FACETS = [
       return s.stockAirports.length ? 'Over stock airport' : null;
     },
   },
+  { key: 'continent', label: 'Continent', of: (s) => s.continents },
+  // A package can span a border, so this one gives a list.
+  { key: 'country', label: 'Country', of: (s) => s.countries, limit: 12 },
   { key: 'source', label: 'Source', of: (s) => s.source },
   { key: 'developer', label: 'Developer', of: (s) => s.developer, limit: 14 },
 ];
+
+/** A facet's values for one item: none, one, or several. */
+function valuesOf(facet, item) {
+  const value = facet.of(item);
+  if (Array.isArray(value)) return value.filter(Boolean);
+  return value ? [value] : [];
+}
 
 export const SCENERY_SORTS = [
   { value: 'name', label: 'Name (A–Z)' },
@@ -63,7 +73,7 @@ export function matches(aircraft, view, skipFacet, facets = FACETS) {
   for (const facet of facets) {
     if (facet.key === skipFacet) continue;
     const chosen = selected(view.filters, facet.key);
-    if (chosen.size && !chosen.has(facet.of(aircraft))) return false;
+    if (chosen.size && !valuesOf(facet, aircraft).some((value) => chosen.has(value))) return false;
   }
   if (view.hideDisabled && !aircraft.enabled) return false;
   if (view.search && !aircraft.searchText.includes(view.search)) return false;
@@ -105,8 +115,7 @@ export function facetGroups(aircraft, view, facets = FACETS) {
     const counts = new Map();
     for (const a of aircraft) {
       if (!matches(a, view, facet.key, facets)) continue;
-      const value = facet.of(a);
-      if (value) counts.set(value, (counts.get(value) || 0) + 1);
+      for (const value of valuesOf(facet, a)) counts.set(value, (counts.get(value) || 0) + 1);
     }
     let entries = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     if (facet.limit) entries = entries.slice(0, facet.limit);

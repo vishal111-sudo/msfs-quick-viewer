@@ -17,8 +17,9 @@ const {
   findConflicts,
   finishPackage,
   unifyDevelopers,
-  identsInFolderName,
+  locate,
 } = require('../src/main/scenery');
+const airportData = require('../src/main/airports');
 
 const load = (file) =>
   import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'ui', 'lib', file)));
@@ -150,27 +151,32 @@ test('malformed files are ignored, never fatal', async (t) => {
   await readBgl(file);
 });
 
-test('codes are read from a folder name only when they look like codes', () => {
-  assert.deepEqual(identsInFolderName('orbx-airport-kdet-detroit'), ['KDET']);
-  assert.deepEqual(identsInFolderName('aerosoft-airports-vnkl-vnpl-phaplu'), ['VNKL', 'VNPL']);
-  assert.deepEqual(identsInFolderName('creativemesh-airport-3u2-johnson-creek'), ['3U2']);
-  // A region, not an airport: three letters with no digit.
-  assert.deepEqual(identsInFolderName('orbx-airports-png-highlands-pack4'), []);
-  assert.deepEqual(identsInFolderName('orbx-landmarks-mumbai-city-pack'), []);
-});
+// These run against the bundled airport database, with real coordinates.
 
-test('an airport with no stored ident gets one from its file or folder, marked inferred', async (t) => {
+test('an airport with no stored code gets one from where it is', async (t) => {
   const root = tempRoot(t);
-  const place = [{ lat: 42.409, lon: -83.009 }];
-  makePackage(root, 'orbx-airport-kdet-detroit', {
-    bgls: { 'scenery/kdet.bgl': buildBgl(place, { recordType: 0x113, extraSections: [0x25] }) },
+  makePackage(root, 'some-pack', {
+    bgls: { 'scenery/a.bgl': buildBgl([{ lat: 42.409, lon: -83.009 }], { recordType: 0x113, extraSections: [0x25] }) },
   });
-  const pkg = await scan(root, 'orbx-airport-kdet-detroit');
-  assert.equal(pkg.airports[0].ident, 'KDET');
-  assert.equal(pkg.airports[0].identSource, 'inferred');
+  const pkg = await scan(root, 'some-pack');
+  const [airport] = pkg.airports;
+  assert.equal(airport.ident, 'KDET');
+  assert.equal(airport.identSource, 'location');
+  assert.equal(airport.municipality, 'Detroit');
+  assert.equal(airport.country, 'United States');
 });
 
-test('a stored ident is marked read, and never overridden by the folder name', async (t) => {
+test('a folder name is never read for a code', async (t) => {
+  // Named for JFK, built at Detroit. The files are right; the name is not.
+  const root = tempRoot(t);
+  makePackage(root, 'studio-airport-kjfk-new-york', {
+    bgls: { 'scenery/kjfk.bgl': buildBgl([{ lat: 42.409, lon: -83.009 }], { recordType: 0x113 }) },
+  });
+  const pkg = await scan(root, 'studio-airport-kjfk-new-york');
+  assert.deepEqual(pkg.airports.map((airport) => airport.ident), ['KDET']);
+});
+
+test('a stored code is kept, marked read, and gains its place', async (t) => {
   const root = tempRoot(t);
   makePackage(root, 'bolingbrook-airport', {
     bgls: { 'scenery/ClowScenery.bgl': buildBgl([{ ident: '1C5', lat: 41.696, lon: -88.129 }], { extraSections: [0x25] }) },
@@ -178,18 +184,75 @@ test('a stored ident is marked read, and never overridden by the folder name', a
   const pkg = await scan(root, 'bolingbrook-airport');
   assert.equal(pkg.airports[0].ident, '1C5');
   assert.equal(pkg.airports[0].identSource, 'read');
+  assert.equal(pkg.airports[0].region, 'Illinois');
+  assert.equal(pkg.airports[0].knownAs, undefined);
 });
 
-test('an unidentifiable airport stays nameless rather than guessed', async (t) => {
-  const root = tempRoot(t);
-  makePackage(root, 'orbx-airports-png-highlands-pack4', {
-    bgls: {
-      'scenery/a.bgl': buildBgl([{ lat: -7.021, lon: 145.822 }, { lat: -6.842, lon: 145.872 }], { recordType: 0x113 }),
-    },
-  });
-  const pkg = await scan(root, 'orbx-airports-png-highlands-pack4');
-  assert.equal(pkg.kind, 'airport');
-  assert.deepEqual(pkg.airports.map((airport) => airport.ident), [null, null]);
+test('a code the add-on made up is kept, with the real airport noted beside it', () => {
+  // Pittsburg Landing, Oregon, shipped under the code PIT.
+  const airport = { ident: 'PIT', identSource: 'read', lat: 45.62997, lon: -116.47498 };
+  locate(airport);
+  assert.equal(airport.ident, 'PIT');
+  assert.equal(airport.knownAs, 'O29');
+  assert.match(airport.name, /Pittsburg Landing/);
+});
+
+test('the code shown follows the published convention, not one database column', () => {
+  const lettered = { lat: 42.409, lon: -83.009 }; // FAA "DET": letters only, so K is added
+  locate(lettered);
+  assert.equal(lettered.ident, 'KDET');
+  const numbered = { lat: 44.9116, lon: -115.4857 }; // FAA "3U2": has a digit, so never K3U2
+  locate(numbered);
+  assert.equal(numbered.ident, '3U2');
+});
+
+test('nothing at the spot means no code and no invented place', () => {
+  const airport = { lat: 9, lon: -87.5 }; // open Pacific
+  locate(airport);
+  assert.equal(airport.ident, undefined);
+  assert.equal(airport.name, undefined);
+  assert.equal(airport.country, undefined);
+});
+
+const PLACES = { countries: { XX: ['Testland', 'Europe'] }, regions: { 'XX-1': 'North' } };
+const row = (codes, name, lat, lon, type) => [codes, name, lat, lon, 'XX', 'XX-1', 'Town', type].join('\t');
+
+test('two real airports at a similar distance leave the code open', (t) => {
+  t.after(() => airportData.useIndex(null));
+  airportData.useIndex({ airports: [row('AAAA', 'First', 10, 10, 'S'), row('BBBB', 'Second', 10.008, 10, 'S')].join('\n'), places: PLACES });
+  const between = { lat: 10.0035, lon: 10 };
+  locate(between);
+  assert.equal(between.ident, undefined, 'a wrong code is worse than none');
+  assert.equal(between.country, 'Testland', 'the country is not in doubt');
+
+  const onFirst = { lat: 10.0002, lon: 10 };
+  locate(onFirst);
+  assert.equal(onFirst.ident, 'AAAA');
+});
+
+test('a large airport is matched from further out than a small strip', (t) => {
+  t.after(() => airportData.useIndex(null));
+  const offset = 2.9 / 111; // degrees of latitude in 2.9 km, as JFK measures
+  airportData.useIndex({ airports: row('BIGG', 'Big', 10, 10, 'L'), places: PLACES });
+  const big = { lat: 10 + offset, lon: 10 };
+  locate(big);
+  assert.equal(big.ident, 'BIGG');
+
+  airportData.useIndex({ airports: row('TINY', 'Tiny', 10, 10, 'S'), places: PLACES });
+  const small = { lat: 10 + offset, lon: 10 };
+  locate(small);
+  assert.equal(small.ident, undefined);
+  assert.equal(small.name, 'Tiny', 'still named as the nearest place');
+});
+
+test('an airport the database lists without a code is named, not coded', (t) => {
+  t.after(() => airportData.useIndex(null));
+  airportData.useIndex({ airports: row('', 'Bush Strip', 10, 10, 'S'), places: PLACES });
+  const airport = { lat: 10, lon: 10 };
+  locate(airport);
+  assert.equal(airport.ident, undefined);
+  assert.equal(airport.name, 'Bush Strip');
+  assert.equal(airport.identSource, undefined, 'nothing was adopted, so nothing is marked as adopted');
 });
 
 test('the same airport in several files counts once', async (t) => {
@@ -260,6 +323,7 @@ test('only scenery counts: MISC needs an airport, aircraft never qualify', async
 
 function entry(id, airports, overrides = {}) {
   return {
+    stockAirportsOff: [],
     id,
     title: id,
     folderName: id,
@@ -318,12 +382,43 @@ test('location only decides when an ident is missing', () => {
   assert.equal(c.conflicts.length, 1);
 });
 
+test('one real airport under two different codes is still a conflict', () => {
+  const made = { ident: 'PIT', lat: 45.62997, lon: -116.47498 };
+  const real = { ident: 'O29', lat: 45.6297, lon: -116.4751 };
+  locate(made);
+  locate(real);
+  const a = entry('a', [made]);
+  const b = entry('b', [real]);
+  findConflicts([a, b], []);
+  assert.equal(a.conflicts.length, 1);
+});
+
+test('one code used on opposite sides of the world is two airports', () => {
+  const a = entry('a', [{ ident: 'ABC', lat: 10, lon: 10 }]);
+  const b = entry('b', [{ ident: 'ABC', lat: -40, lon: 150 }]);
+  findConflicts([a, b], []);
+  assert.deepEqual(a.conflicts, []);
+});
+
 test('sitting over a stock airport is noted, not treated as a conflict', () => {
   const a = entry('a', [{ ident: 'KJFK', lat: 40.6, lon: -73.8 }]);
   const stock = [parseStockAirport('fs24-asobo-airport-kjfk-new-york')];
   findConflicts([a], stock);
   assert.deepEqual(a.stockAirports, ['KJFK']);
   assert.deepEqual(a.conflicts, []);
+});
+
+test('a stock airport switched off in the sim is reported as off', () => {
+  const a = entry('a', [{ ident: 'KJFK', lat: 40.6, lon: -73.8 }]);
+  const b = entry('b', [{ ident: 'KLAX', lat: 33.9, lon: -118.4 }]);
+  const stock = [
+    { ...parseStockAirport('fs24-asobo-airport-kjfk-new-york'), enabled: 'disabled' },
+    { ...parseStockAirport('fs24-asobo-airport-klax-losangeles'), enabled: 'enabled' },
+  ];
+  findConflicts([a, b], stock);
+  assert.deepEqual(a.stockAirportsOff, ['KJFK']);
+  assert.deepEqual(b.stockAirports, ['KLAX']);
+  assert.deepEqual(b.stockAirportsOff, []);
 });
 
 test('stock airports are recognised from folder names only', () => {
@@ -353,6 +448,33 @@ test('scenery filters use their own facets, and search finds ICAO codes', async 
   assert.deepEqual(searched.map((pkg) => pkg.title), ['Aerosoft Bali']);
 });
 
+test('scenery is found by city or country, and filtered by country', async () => {
+  const { facetGroups, visibleAircraft, toggleFilter, SCENERY_FACETS } = await load('filters.mjs');
+  const bali = { ...WADD };
+  locate(bali);
+  const falls = [{ ident: 'ZM40', country: 'Zambia', continent: 'Africa', lat: -17.8, lon: 25.8 }, { ident: 'ZW55', country: 'Zimbabwe', continent: 'Africa', lat: -17.9, lon: 25.8 }];
+  const library = [
+    finishPackage(entry('Bali', [bali], { kindLabel: 'Airport' })),
+    finishPackage(entry('Victoria Falls', falls, { kindLabel: 'Airport' })),
+  ];
+  const view = { filters: new Map(), search: '', hideDisabled: false };
+  const find = (search) => visibleAircraft(library, { ...view, search }, 'name', SCENERY_FACETS).map((pkg) => pkg.title);
+  assert.deepEqual(find('indonesia'), ['Bali']);
+  assert.deepEqual(find('denpasar'), ['Bali']);
+
+  // Detroit City is KDET to the sim and DET to the FAA. Either finds it.
+  const detroit = { lat: 42.409, lon: -83.009 };
+  locate(detroit);
+  const city = finishPackage(entry('Detroit City', [detroit], { kindLabel: 'Airport' }));
+  assert.ok(city.searchText.includes('kdet') && / det( |$)/.test(city.searchText), city.searchText);
+
+  // A package in two countries is listed under both, and counted once in each.
+  const countries = facetGroups(library, view, SCENERY_FACETS).find((group) => group.key === 'country');
+  assert.deepEqual(countries.values.map((v) => `${v.value}:${v.count}`).sort(), ['Indonesia:1', 'Zambia:1', 'Zimbabwe:1']);
+  const zambia = { ...view, filters: toggleFilter(view.filters, 'country', 'Zambia') };
+  assert.deepEqual(visibleAircraft(library, zambia, 'name', SCENERY_FACETS).map((pkg) => pkg.title), ['Victoria Falls']);
+});
+
 test('coordinates and codes read naturally', async () => {
   const { formatCoordinates, airportCodes, statusNote } = await load('format.mjs');
   assert.equal(formatCoordinates({ lat: -8.7448, lon: 115.1654 }), '8.745° S, 115.165° E');
@@ -361,4 +483,33 @@ test('coordinates and codes read naturally', async () => {
   assert.equal(airportCodes({ airports: [{ ident: null }] }), '');
   assert.ok(statusNote('Not recorded'));
   assert.equal(statusNote('Enabled'), null);
+});
+
+test('the newest Content.xml wins, wherever the sim keeps it', async (t) => {
+  const { readContentState, stateFor } = require('../src/main/contentxml');
+  const root = tempRoot(t);
+  const old = path.join(root, 'Content.xml');
+  fs.writeFileSync(old, '<Packages><Package name="communityfs20-some-airport" active="Activated"/></Packages>');
+  fs.utimesSync(old, new Date('2025-08-12'), new Date('2025-08-12'));
+  // MSFS 2024: one per profile, in a folder named after the account.
+  fs.mkdirSync(path.join(root, 'pilot#1234'));
+  fs.writeFileSync(
+    path.join(root, 'pilot#1234', 'Content.xml'),
+    '<Packages><Package name="communityfs20-some-airport" active="UserDisabled"/><Package name="communityfs24-new-airport" active="Activated"/><Package name="fs24-asobo-airport-kjfk-new-york-jfk" active="SystemDisabled"/></Packages>',
+  );
+  fs.mkdirSync(path.join(root, 'SceneryIndexes')); // a folder that is not a profile
+
+  const states = await readContentState(root);
+  assert.equal(stateFor(states, 'some-airport'), 'disabled', 'the stale file said enabled');
+  assert.equal(stateFor(states, 'new-airport'), 'enabled', 'the stale file did not know it');
+  assert.equal(stateFor(states, 'fs24-asobo-airport-kjfk-new-york-jfk'), 'disabled');
+  assert.equal(stateFor(states, 'never-listed'), 'unknown');
+});
+
+test('a sim with only the old file still reads it', async (t) => {
+  const { readContentState, stateFor } = require('../src/main/contentxml');
+  const root = tempRoot(t);
+  fs.writeFileSync(path.join(root, 'Content.xml'), '<Packages><Package name="some-airport" active="UserDisabled"/></Packages>');
+  assert.equal(stateFor(await readContentState(root), 'some-airport'), 'disabled');
+  assert.equal((await readContentState(path.join(root, 'missing'))).size, 0);
 });

@@ -1,9 +1,10 @@
 import React, { memo } from 'react';
 
-import { airportCodes } from '../lib/format.mjs';
+import { airportCodes, packagePlace } from '../lib/format.mjs';
 
 function SceneryCardImpl({ pkg, onOpen }) {
   const codes = airportCodes(pkg);
+  const place = packagePlace(pkg);
 
   return (
     <div
@@ -37,7 +38,11 @@ function SceneryCardImpl({ pkg, onOpen }) {
 
       <div className="card-body">
         <div className="card-title">{pkg.title}</div>
-        {pkg.developer && <div className="card-dev">{pkg.developer}</div>}
+        {(pkg.developer || place) && (
+          <div className="card-dev" title={place || undefined}>
+            {[pkg.developer, place].filter(Boolean).join(' · ')}
+          </div>
+        )}
         <div className="card-meta">
           <span>{pkg.kindLabel}</span>
           {codes && <span className="mono">{codes}</span>}

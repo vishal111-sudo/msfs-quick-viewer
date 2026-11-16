@@ -112,7 +112,11 @@ async function scanScenery(plans, report, progress) {
   const stock = plans.flatMap((plan) =>
     plan.jobs
       .filter((job) => job.spec.sealed)
-      .map((job) => parseStockAirport(job.folderName))
+      .map((job) => {
+        const stock = parseStockAirport(job.folderName);
+        // People switch the stock airport off when an add-on replaces it.
+        return stock && { ...stock, enabled: stateFor(plan.contentState, job.folderName) };
+      })
       .filter(Boolean),
   );
   unifyDevelopers(packages);

@@ -3,13 +3,16 @@
 // Scenery packages: what each one is, where it is, and what it collides with.
 //
 // Everything here comes from what a package declares or contains, never from
-// a list of known developers, so an add-on nobody anticipated is handled the
-// same way as a famous one. Where the app has to infer something, the result
-// says so (`identSource`).
+// a list of known developers or from how a folder happens to be named, so an
+// add-on nobody anticipated is handled the same way as a famous one. An
+// airport's place comes from its own coordinates, looked up in a database of
+// the world's airports. Where a code was not read from the package itself,
+// the result says so (`identSource`).
 
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 
+const airportData = require('./airports');
 const { readBgl } = require('./parsers/bgl');
 
 // Section types that mean a file puts something visible in the world.
@@ -27,6 +30,24 @@ const NAV_DATA_AIRPORTS = 20;
 
 /** Airports closer than this, in km, are treated as one place. */
 const SAME_PLACE_KM = 3;
+
+/**
+ * How far a package's airport record may sit from the database's point for
+ * the same airport, in km. Both mark "the airport" with one point, and on a
+ * large field those points can be kilometres apart (JFK: 2.9), while a small
+ * strip has little room to disagree.
+ */
+const CODE_KM = { 'Large airport': 4, 'Medium airport': 2.5 };
+const CODE_KM_DEFAULT = 1.5;
+
+/** Two candidates closer together than this cannot be told apart. */
+const AMBIGUOUS_KM = 0.25;
+
+/** A code stored in the package is believed if that airport is this close. */
+const STORED_CODE_KM = 20;
+
+/** With no airport at the spot, the country is taken from this far around. */
+const COUNTRY_KM = 25;
 
 const KIND_LABELS = {
   airport: 'Airport',
@@ -77,76 +98,99 @@ function distanceKm(a, b) {
   return 6371 * 2 * Math.asin(Math.sqrt(h));
 }
 
-function tokens(value) {
-  return String(value).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+/** The fields of a database airport that describe the place. */
+function placeOf(match) {
+  return {
+    name: match.name,
+    municipality: match.municipality || undefined,
+    region: match.region || undefined,
+    country: match.country || undefined,
+    continent: match.continent || undefined,
+    closed: match.closed || undefined,
+    // Every code the airport goes by, so a search for DET finds KDET.
+    aliases: match.codes,
+    // Two records that resolve to one real airport are the same place,
+    // whatever each package calls it.
+    placeKey: `${match.lat},${match.lon}`,
+  };
 }
 
 /**
- * Codes named in a package folder, read from just after the word "airport":
- * `orbx-airport-kdet-detroit`, `aerosoft-airports-vnkl-vnpl-phaplu`.
+ * Say where an airport record is, from its coordinates. Mutates the record.
  *
- * Three-character codes must contain a digit (3U2, D47, 24A). Without that
- * rule `orbx-airports-png-highlands` would claim an airport called PNG.
+ * A code stored in the package is kept as it is: it is what the sim calls the
+ * airport. If the database knows that code at that spot, the place is
+ * certain. If not (add-ons invent codes for strips that have none), the place
+ * is whatever real airport is at those coordinates, noted as `knownAs`.
+ *
+ * A record with no code gets one only when exactly one real airport is at its
+ * coordinates. Two candidates at similar distance, or none close enough,
+ * leave it without a code: a wrong code would create false conflicts, while a
+ * missing one still shows its location.
  */
-function identsInFolderName(folderName) {
-  const parts = tokens(folderName);
-  const start = parts.findIndex((part) => /^(airports?|heliports?)$/.test(part));
-  if (start === -1) return [];
+function locate(airport) {
+  const nearby = airportData.near(airport, SAME_PLACE_KM + 1);
+  let match = null;
 
-  const found = [];
-  for (const part of parts.slice(start + 1)) {
-    const code = /^[a-z0-9]{4}$/.test(part) || (/^[a-z0-9]{3}$/.test(part) && /\d/.test(part));
-    if (!code) break;
-    found.push(part.toUpperCase());
-  }
-  return found;
-}
-
-/** A code in a BGL's own file name that the folder name confirms: `kdet.bgl`. */
-function identFromFileName(file, folderName) {
-  const folderTokens = new Set(tokens(folderName));
-  const stem = path.basename(file, path.extname(file));
-  const match = tokens(stem).find((token) => /^[a-z][a-z0-9]{3}$/.test(token) && folderTokens.has(token));
-  return match ? match.toUpperCase() : null;
-}
-
-/**
- * Give an ident to airports whose record has none (see parsers/bgl.js).
- * Leaves it null rather than guess: a wrong code on an airport would create
- * false conflicts, while a missing one still shows its location.
- */
-function inferIdents(airports, folderName) {
-  const known = new Set(airports.map((airport) => airport.ident).filter(Boolean));
-
-  for (const airport of airports) {
-    if (airport.ident) continue;
-    const ident = identFromFileName(airport.file, folderName);
-    if (ident && !known.has(ident)) {
-      airport.ident = ident;
-      airport.identSource = 'inferred';
-      known.add(ident);
+  if (airport.ident) {
+    match =
+      airportData
+        .withCode(airport.ident)
+        .map((candidate) => ({ ...candidate, distance: distanceKm(airport, candidate) }))
+        .filter((candidate) => candidate.distance <= STORED_CODE_KM)
+        .sort((x, y) => x.distance - y.distance)[0] || null;
+    if (!match && nearby[0] && nearby[0].distance <= SAME_PLACE_KM) {
+      [match] = nearby;
+      if (match.codes.length) airport.knownAs = match.codes[0];
+    }
+  } else if (nearby.length) {
+    // Rank by distance relative to how big each place is. 700 m from a major
+    // airport's centre is inside it; 700 m from a helipad is somewhere else.
+    const reachOf = (candidate) => CODE_KM[candidate.type] || CODE_KM_DEFAULT;
+    const ranked = nearby
+      .map((candidate) => ({ ...candidate, share: candidate.distance / reachOf(candidate) }))
+      .sort((x, y) => x.share - y.share);
+    const [first, second] = ranked;
+    // The runner-up must be at least twice as far in those terms, and clearly
+    // so: two helipads 100 m apart are both "at" the record.
+    const alone = !second || (second.share >= first.share * 2 && Math.abs(second.distance - first.distance) >= AMBIGUOUS_KM);
+    if (first.codes.length && first.share <= 1 && alone) {
+      airport.ident = first.codes[0];
+      airport.identSource = 'location';
+      match = first;
+    } else if (nearby[0].distance <= SAME_PLACE_KM) {
+      [match] = nearby;
     }
   }
 
-  const open = airports.filter((airport) => !airport.ident);
-  const unused = identsInFolderName(folderName).filter((ident) => !known.has(ident));
-  if (open.length === 1 && unused.length === 1) {
-    open[0].ident = unused[0];
-    open[0].identSource = 'inferred';
+  if (match) {
+    Object.assign(airport, placeOf(match));
+    return;
   }
+  // Nothing at the spot (a fictional island, a strip nobody has listed). The
+  // country is still known if everything around agrees on it.
+  const around = airportData.near(airport, COUNTRY_KM);
+  const agreed = (field) => (around.length && around.every((entry) => entry[field] === around[0][field]) ? around[0][field] || undefined : undefined);
+  airport.country = agreed('country');
+  airport.continent = agreed('continent');
+  if (airport.country) airport.region = agreed('region');
+}
+
+/** Whether two airport records are the same real place. */
+function samePlace(a, b) {
+  if (a.placeKey && b.placeKey) return a.placeKey === b.placeKey;
+  if (a.ident && b.ident) return a.ident === b.ident && distanceKm(a, b) <= STORED_CODE_KM;
+  return distanceKm(a, b) < SAME_PLACE_KM;
 }
 
 /** One entry per place: the same airport often appears in several BGLs. */
 function dedupeAirports(airports) {
   const unique = [];
-  for (const airport of airports) {
-    const same = unique.find(
-      (entry) =>
-        (airport.ident && entry.ident === airport.ident) ||
-        ((!airport.ident || !entry.ident) && distanceKm(entry, airport) < SAME_PLACE_KM),
-    );
-    if (!same) unique.push({ ...airport });
-    else if (!same.ident && airport.ident) Object.assign(same, { ident: airport.ident, identSource: airport.identSource });
+  // Records that carry their own code first, so a code read from the package
+  // is the one kept when a second record describes the same place.
+  const ordered = [...airports].sort((a, b) => (b.identSource === 'read') - (a.identSource === 'read'));
+  for (const airport of ordered) {
+    if (!unique.some((entry) => samePlace(entry, airport))) unique.push({ ...airport });
   }
   return unique;
 }
@@ -191,8 +235,10 @@ async function scanSceneryPackage(dir, folderName, { source, label }) {
   // An airport labelled MISC is scenery; a MISC tool or library is not.
   if (contentType !== SCENERY_TYPE && !found.length) return null;
 
-  inferIdents(found, folderName);
-  const airports = dedupeAirports(found).map(({ ident, lat, lon, identSource }) => ({ ident, lat, lon, identSource }));
+  // Nav data is not located: it is the whole world, and is dropped below.
+  const navData = found.length > NAV_DATA_AIRPORTS && !sections.has(SECTION_SCENERY_OBJECT);
+  if (!navData) for (const airport of found) locate(airport);
+  const airports = dedupeAirports(found).map(({ file, ...airport }) => airport);
   const kind = classify({ airports, sections });
 
   const title = manifest.title || folderName;
@@ -217,6 +263,7 @@ async function scanSceneryPackage(dir, folderName, { source, label }) {
     conflicts: [],
     companions: [],
     stockAirports: [],
+    stockAirportsOff: [],
   };
 }
 
@@ -230,9 +277,9 @@ function parseStockAirport(folderName) {
 /**
  * Mark packages that overlap. Mutates `conflicts` and `stockAirports`.
  *
- * Only enabled packages can collide: a disabled one is not loaded. Matching
- * is by ICAO; an airport with no known ident falls back to location, which is
- * why two airports with different idents never match, however close.
+ * Only enabled packages can collide: a disabled one is not loaded. Two
+ * records collide when they are the same real airport (see samePlace): two
+ * different airports never match, however close.
  *
  * `conflicts` means two developers' add-ons define the same airport. That is
  * only a possible problem: a community patch for someone else's scenery looks
@@ -240,7 +287,8 @@ function parseStockAirport(folderName) {
  * call to the person. `companions` is the same overlap from one developer,
  * often a deliberate pair (vbcorp ships a `zzz-` patch named to load last).
  * `stockAirports` means an add-on sits over a stock airport that has its own
- * package, which is normal and only worth knowing.
+ * package, which is normal and only worth knowing. `stockAirportsOff` are the
+ * ones whose stock package is switched off in the sim.
  *
  * @param {object[]} packages results of scanSceneryPackage
  * @param {object[]} stock results of parseStockAirport
@@ -251,18 +299,14 @@ function findConflicts(packages, stock) {
 
   for (const pkg of active) {
     for (const airport of pkg.airports) {
-      if (airport.ident && stockByIdent.has(airport.ident)) {
-        pkg.stockAirports.push(airport.ident);
+      const stocked = [airport.ident, ...(airport.aliases || [])].find((code) => code && stockByIdent.has(code));
+      if (stocked) {
+        pkg.stockAirports.push(stocked);
+        if (stockByIdent.get(stocked).enabled === 'disabled') pkg.stockAirportsOff.push(stocked);
       }
 
       const others = active.filter(
-        (other) =>
-          other !== pkg &&
-          other.airports.some((candidate) =>
-            airport.ident && candidate.ident
-              ? candidate.ident === airport.ident
-              : distanceKm(candidate, airport) < SAME_PLACE_KM,
-          ),
+        (other) => other !== pkg && other.airports.some((candidate) => samePlace(candidate, airport)),
       );
       const entry = (list) => ({
         ident: airport.ident,
@@ -304,14 +348,20 @@ function unifyDevelopers(packages) {
 
 /** The text search runs against, built once the package is complete. */
 function finishPackage(pkg) {
-  const idents = pkg.airports.map((airport) => airport.ident).filter(Boolean);
+  const unique = (field) => [...new Set(pkg.airports.map((airport) => airport[field]).filter(Boolean))];
+  const places = [
+    ...['ident', 'name', 'municipality', 'region', 'country', 'continent'].flatMap(unique),
+    ...new Set(pkg.airports.flatMap((airport) => airport.aliases || [])),
+  ];
   return {
     ...pkg,
+    countries: unique('country'),
+    continents: unique('continent'),
     name: pkg.title,
     // Three states, not two. Content.xml only lists what the sim has recorded,
     // so a package added since then is unknown rather than enabled.
     status: STATUS_LABELS[pkg.enabled] || STATUS_LABELS.unknown,
-    searchText: [pkg.title, pkg.developer, pkg.folderName, pkg.kindLabel, ...idents].filter(Boolean).join(' ').toLowerCase(),
+    searchText: [pkg.title, pkg.developer, pkg.folderName, pkg.kindLabel, ...places].filter(Boolean).join(' ').toLowerCase(),
   };
 }
 
@@ -321,8 +371,8 @@ module.exports = {
   findConflicts,
   unifyDevelopers,
   finishPackage,
-  inferIdents,
-  identsInFolderName,
+  locate,
+  samePlace,
   distanceKm,
   KIND_LABELS,
 };

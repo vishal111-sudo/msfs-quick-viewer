@@ -2,7 +2,7 @@ import React from 'react';
 import { Badge } from '@/components/ui/badge';
 import { SidePanel, useLast } from '@/components/ui/side-panel';
 
-import { formatCoordinates, orDash, statusNote } from '../lib/format.mjs';
+import { airportPlace, formatCoordinates, orDash, statusNote } from '../lib/format.mjs';
 import { toast } from '../lib/ui.js';
 
 const api = window.api;
@@ -36,7 +36,9 @@ export function SceneryDrawer({ pkg: current, open, onClose, onOpen }) {
   const pkg = useLast(current);
   if (!pkg) return null;
 
-  const inferred = pkg.airports.some((airport) => airport.identSource === 'inferred');
+  const located = pkg.airports.some((airport) => airport.identSource === 'location');
+  const renamed = pkg.airports.some((airport) => airport.knownAs);
+  const uncoded = pkg.airports.some((airport) => !airport.ident);
   const note = statusNote(pkg.status);
 
   return (
@@ -89,6 +91,7 @@ export function SceneryDrawer({ pkg: current, open, onClose, onOpen }) {
               {pkg.stockAirports.map((ident) => (
                 <Badge key={ident} variant="outline" className="mono">
                   {ident}
+                  {(pkg.stockAirportsOff || []).includes(ident) ? ' · stock version off' : ''}
                 </Badge>
               ))}
             </div>
@@ -98,18 +101,39 @@ export function SceneryDrawer({ pkg: current, open, onClose, onOpen }) {
         {pkg.airports.length > 0 && (
           <section className="section">
             <h3>Airports ({pkg.airports.length})</h3>
-            <dl className="kv">
+            <dl className="kv airport-list">
               {pkg.airports.map((airport, index) => (
                 <React.Fragment key={`${airport.ident || 'unknown'}-${index}`}>
                   <dt className="mono">
                     {airport.ident || 'No code'}
-                    {airport.identSource === 'inferred' ? ' *' : ''}
+                    {airport.identSource === 'location' ? ' *' : ''}
+                    {airport.knownAs ? ' †' : ''}
                   </dt>
-                  <dd className="mono">{formatCoordinates(airport)}</dd>
+                  <dd>
+                    {airport.name && (
+                      <span className="airport-name">
+                        {airport.name}
+                        {airport.knownAs ? ` (${airport.knownAs})` : ''}
+                        {airport.closed ? ' · closed' : ''}
+                      </span>
+                    )}
+                    {airportPlace(airport) && <span className="airport-place">{airportPlace(airport)}</span>}
+                    <span className="airport-place mono">{formatCoordinates(airport)}</span>
+                  </dd>
                 </React.Fragment>
               ))}
             </dl>
-            {inferred && <p className="setting-note">* Taken from the package's names, because the scenery file does not store a code.</p>}
+            {located && (
+              <p className="setting-note">* The scenery file stores no code. This is the airport at its coordinates.</p>
+            )}
+            {renamed && (
+              <p className="setting-note">† The add-on's own code. The real airport at these coordinates is shown in brackets.</p>
+            )}
+            {uncoded && (
+              <p className="setting-note">
+                No code: the file stores none, and no single listed airport is at these coordinates.
+              </p>
+            )}
           </section>
         )}
 

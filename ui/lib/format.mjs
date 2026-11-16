@@ -68,3 +68,22 @@ export function statusNote(status) {
   if (status !== 'Not recorded') return null;
   return "The sim's Content.xml has no entry for this package, so its state is unknown. Packages added since that file was last saved look like this. The sim loads what is in Community, so it is treated as active.";
 }
+
+/** "Detroit, Michigan, United States", from whichever parts are known. */
+export function airportPlace(airport) {
+  return [airport.municipality, airport.region, airport.country].filter(Boolean).join(', ');
+}
+
+/**
+ * Where a package is, in a few words: the one place for a single airport,
+ * otherwise the countries it covers.
+ */
+export function packagePlace(pkg) {
+  if (pkg.airports.length === 1) {
+    const [airport] = pkg.airports;
+    return [airport.municipality, airport.country].filter(Boolean).join(', ');
+  }
+  const countries = pkg.countries || [];
+  if (countries.length <= 2) return countries.join(', ');
+  return `${countries.slice(0, 2).join(', ')} +${countries.length - 2}`;
+}

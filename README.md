@@ -109,17 +109,24 @@ is never overwritten.
 
 The Scenery tab lists every scenery add-on with its type, location, status and
 developer. It reads the packages themselves, so it needs no list of known
-developers and handles an add-on nobody anticipated.
+developers and handles an add-on nobody anticipated. Folder names are never
+read for facts: they are whatever the author typed.
 
-* **Location** comes from the airport records in each package's `.bgl` files.
-  Newer airports store coordinates but no ICAO code, so the code is taken from
-  the package's own names and marked with `*`. If that is not certain, the
-  airport is left without a code rather than guessed.
+* **Location** comes from the airport records in each package's `.bgl` files,
+  which always carry coordinates. Those are looked up in a bundled database of
+  the world's airports, which gives the airport's name, city, region and
+  country, so scenery can be searched and filtered by any of them.
+* **Codes.** A code stored in the package is shown as it is. Newer airports
+  store none, so the code of the airport at those coordinates is shown, marked
+  with `*`. If two airports are equally close, or none is, the airport is left
+  without a code rather than guessed. An add-on that uses a code of its own
+  invention keeps it, with the real airport's code beside it.
 * **Type** comes from what a package contains: Airport, Landmarks and objects,
   Library, or Navigation data.
 * **Status** is Enabled, Disabled or Not recorded. It comes from the sim's
-  `Content.xml`, which has no entry for a package added since it was last
-  saved, so the app says so rather than assuming.
+  `Content.xml`. MSFS 2024 keeps that file in a profile folder and leaves an
+  old copy behind, so the newest one is read. A package added since the sim
+  last ran has no entry yet, and the app says so rather than assuming.
 
 Overlaps are reported in three levels, and never as an instruction to remove
 anything:
@@ -135,6 +142,10 @@ apply to it. Nearby airports merge into a numbered marker that zooms in when
 clicked, and add-ons for the same airport open a list. Amber marks a possible
 conflict. The map is bundled, so it works offline. Base map data is from
 [Natural Earth](https://www.naturalearthdata.com/), which is public domain.
+
+Airport data is from [OurAirports](https://ourairports.com/data/), also public
+domain. `node scripts/build-airports.js <folder>` rebuilds it from a fresh
+download.
 
 Stock scenery is not listed yet, and landmark or city packs have no location
 because they contain no airport record.
@@ -261,6 +272,8 @@ src/main/
   scenery.js            scenery packages: type, location, overlaps
   parsers/              cfg, locpak, package, streamed, taxonomy, bgl,
                         registration
+  airports.js           airport lookup by position and by code
+  data/airports.tsv     the world's airports (generated)
   data/aircraft-catalog.js
 ui/
   components/           App, TopBar, Sidebar, AircraftCard, DetailDrawer,
