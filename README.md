@@ -31,9 +31,10 @@ certificate.
 * **Writes** only to `%APPDATA%\MSFS Quick Viewer\`, for settings and cached
   photos. Delete that folder to reset the app.
 * **Network**: fetches aircraft photos from Wikipedia or Wikimedia Commons,
-  once per aircraft, only where no thumbnail exists on disk. Set the photo
-  source to **Off** in Settings and it makes no network requests at all. It
-  sends nothing about you or your system.
+  once per aircraft, only where no thumbnail exists on disk. For a stock
+  aircraft it has no entry for, it looks the package's folder name up on
+  Wikidata, once. Set the photo source to **Off** in Settings and it makes no
+  network requests at all. It sends nothing about you or your system.
 
 ## What it scans
 
@@ -187,6 +188,17 @@ needs no vocabulary at all and is what handles a studio tag the package folder
 never mentions. Only sim-internal forms are hard-coded, since those have no
 manifest to read.
 
+Stock aircraft are the exception to reading the files. The sim encrypts them,
+so the folder name is the only fact on disk. A written catalog names the ones
+that existed when it was made. Anything newer is looked up on Wikidata in the
+background after a scan, so a sim update's new aircraft get a name, maker and
+category without a new version of this app. A search is not a fact: measured
+on 148 stock aircraft, a plain search was wrong one time in seven. So the
+catalog always wins, a match has to pass checks that reject most wrong ones
+(a model designation in the folder name must appear in the match's own
+names), and whatever is accepted is marked **Named by search** on the
+aircraft and listed in Settings.
+
 Three things are curated word lists tuned against one library, and will have
 gaps: equipment vs role words, category keywords, and the stock aircraft
 catalog. A gap costs a worse name or a broader category, never a crash.
@@ -270,6 +282,7 @@ src/main/
   art.js                photo lookup, disk cache, user overrides
   store.js              atomic JSON settings
   scenery.js            scenery packages: type, location, overlaps
+  identify.js           names stock aircraft the catalog lacks, by search
   parsers/              cfg, locpak, package, streamed, taxonomy, bgl,
                         registration
   airports.js           airport lookup by position and by code

@@ -87,9 +87,12 @@ export function App() {
     if (found) toast(`Found ${plural(found, 'photo', 'photos')}`);
   }, []);
 
-  const rescan = useCallback(async () => {
-    setPhase('scanning');
-    setProgress({ stage: 'detect' });
+  const rescan = useCallback(async ({ quiet = false } = {}) => {
+    // A quiet rescan swaps the results in without the splash or the toast.
+    if (!quiet) {
+      setPhase('scanning');
+      setProgress({ stage: 'detect' });
+    }
     stopSweep();
     try {
       const result = await api.scan();
@@ -98,7 +101,7 @@ export function App() {
       artStore.reset(result.aircraft);
       setScan(result);
       setPhase('ready');
-      if (result.stats.aircraft > 0) {
+      if (result.stats.aircraft > 0 && !quiet) {
         toast(`Found ${plural(result.stats.aircraft, 'aircraft', 'aircraft')} and ${plural(result.scenery.packages.length, 'scenery package', 'scenery packages')} in ${(result.durationMs / 1000).toFixed(1)}s`);
       }
       runSweep(result.aircraft, (settingsRef.current || {}).artSource);
@@ -107,6 +110,16 @@ export function App() {
       toast(`Scan failed: ${err.message}`, 'error');
     }
   }, [runSweep]);
+
+  // Stock aircraft the catalog lacked were just named by a lookup.
+  useEffect(
+    () =>
+      api.onScanImproved(async (count) => {
+        await rescan({ quiet: true });
+        toast(`Named ${plural(count, 'more stock aircraft', 'more stock aircraft')} by search`);
+      }),
+    [rescan],
+  );
 
   useEffect(() => {
     (async () => {
@@ -270,7 +283,7 @@ export function App() {
         onSearch={setSearch}
         clearSignal={clearSignal}
         onCommand={() => setCommandOpen(true)}
-        onRescan={rescan}
+        onRescan={() => rescan()}
         onSettings={() => setSettingsOpen(true)}
         disabled={phase === 'scanning'}
       />

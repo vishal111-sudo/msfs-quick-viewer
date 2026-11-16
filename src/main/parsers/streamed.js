@@ -84,6 +84,9 @@ function parseStreamedName(folderName) {
     liveryName: liverySlug ? catalog.prettifySlug(liverySlug) : null,
     isSharedAsset: catalog.isSharedAsset(body),
     known: Boolean(entry),
+    /** 'search' when the name came from a lookup rather than the catalog. */
+    identifiedBy: entry ? entry.identifiedBy : undefined,
+    matched: entry ? entry.matched : undefined,
     name: displayName,
     manufacturer: entry ? entry.manufacturer : undefined,
     category: entry ? entry.category : undefined,

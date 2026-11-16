@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, net, protocol, shell } = require('electron');
 
 const { scanAll, listInstalls } = require('./scanner');
+const { identifySlugs, readIdentified } = require('./identify');
 const { resolvePackagesRoot, candidateLocations } = require('./roots');
 const { JsonStore, DEFAULT_SETTINGS } = require('./store');
 const { ArtCache } = require('./art');
@@ -128,14 +129,39 @@ function findAircraft(id) {
   return lastScan.aircraft.find((aircraft) => aircraft.id === id) || null;
 }
 
+let identifying = false;
+
+/**
+ * Look up stock aircraft the catalog does not know, after a scan and out of
+ * its way. If any are named, the window is told to scan again, which is then
+ * instant for them because the answers are on disk. Never runs with photos
+ * off: that setting means no network at all.
+ */
+async function identifyUnknown(slugs) {
+  if (identifying || !slugs.length || settings.get('artSource') === 'off') return;
+  identifying = true;
+  try {
+    const found = await identifySlugs(slugs, { cacheFile: identifyCacheFile(), budgetMs: 120000 });
+    if (found.size && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('scan:improved', found.size);
+  } catch {
+    // Naming is a nicety; the scan already stands without it.
+  } finally {
+    identifying = false;
+  }
+}
+
+const identifyCacheFile = () => path.join(app.getPath('userData'), 'identified-aircraft.json');
+
 async function runScan() {
   const result = await scanAll({
+    searched: await readIdentified(identifyCacheFile()),
     extraRoots: settings.get('extraRoots'),
     onProgress: (progress) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('scan:progress', progress);
     },
   });
   lastScan = await decorateScan(result);
+  identifyUnknown(result.diagnostics.unknownStockAircraft);
   return lastScan;
 }
 

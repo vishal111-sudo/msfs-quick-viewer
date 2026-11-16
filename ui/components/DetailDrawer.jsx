@@ -119,6 +119,13 @@ export function DetailDrawer({ aircraft: current, open, onClose, onPasteTarget }
         )}
 
         <p className="detail-sub">{[aircraft.developer, aircraft.sim].filter(Boolean).join(' · ')}</p>
+        {aircraft.identifiedBy === 'search' && (
+          <p className="setting-note" id="identified-note">
+            Named by search. This is a stock aircraft the app has no entry for, and its files are encrypted, so its
+            folder name was looked up on Wikidata and matched to "{aircraft.matched}". That is probably right, not
+            certain.
+          </p>
+        )}
         <div className="tags">
           {chips.map((value) => (
             <Badge key={value} variant="outline" className={value === aircraft.icaoType ? 'mono' : undefined}>

@@ -8,6 +8,7 @@ const { readContentState, stateFor } = require('./contentxml');
 const { scanPackage } = require('./parsers/package');
 const { scanStreamedPackage } = require('./parsers/streamed');
 const { findConflicts, finishPackage, parseStockAirport, scanSceneryPackage, unifyDevelopers } = require('./scenery');
+const catalog = require('./data/aircraft-catalog');
 const taxonomy = require('./parsers/taxonomy');
 const { chooseGroup } = require('./parsers/variants');
 
@@ -569,6 +570,8 @@ function mergeStreamed(byKey, pkg) {
       aircraft.model = parsed.name;
       aircraft.catalogCategory = parsed.category;
       aircraft.wiki = parsed.wiki;
+      aircraft.identifiedBy = parsed.identifiedBy;
+      aircraft.matched = parsed.matched;
       aircraft.sim = parsed.sim;
     }
     aircraft.liveries.push({
@@ -591,6 +594,8 @@ function mergeStreamed(byKey, pkg) {
   aircraft.model = parsed.name;
   aircraft.catalogCategory = parsed.category;
   aircraft.wiki = parsed.wiki;
+  aircraft.identifiedBy = parsed.identifiedBy;
+  aircraft.matched = parsed.matched;
   aircraft.sim = parsed.sim;
 }
 
@@ -1010,6 +1015,9 @@ function finalise(aircraft) {
     thumbnail,
     needsOnlineArt: !thumbnail,
     wiki: aircraft.wiki,
+    /** 'search' when a stock aircraft's name came from a lookup, not the catalog. */
+    identifiedBy: aircraft.identifiedBy,
+    matched: aircraft.matched,
     searchText: [
       fullName,
       variantLabel,
@@ -1038,6 +1046,9 @@ function finalise(aircraft) {
  */
 async function scanAll(options = {}) {
   const startedAt = Date.now();
+  // Stock aircraft named by an earlier lookup. Set afresh every scan, so a
+  // scan given none (the tests) never inherits another's.
+  catalog.setSearched(options.searched);
   const report = progressReporter(options.onProgress);
 
   report({ stage: 'detect' }, true);
@@ -1128,6 +1139,15 @@ async function scanAll(options = {}) {
             .filter((pkg) => pkg.sealed && pkg.parsed && !pkg.parsed.known && !pkg.parsed.isLivery)
             .map((pkg) => pkg.parsed.slug),
         ),
+      ].sort(),
+      // Stock aircraft the catalog lacks, named by a search. Probably right,
+      // not certain, so each is listed with what it was matched to.
+      searchedStockAircraft: [
+        ...new Map(
+          allPackages
+            .filter((pkg) => pkg.sealed && pkg.parsed && pkg.parsed.identifiedBy === 'search' && !pkg.parsed.isLivery)
+            .map((pkg) => [pkg.parsed.slug, `${pkg.parsed.slug}: ${pkg.parsed.matched}`]),
+        ).values(),
       ].sort(),
       // Aircraft the category heuristics could not place.
       uncategorised: aircraft.filter((entry) => entry.category === 'Other').map((entry) => entry.name),

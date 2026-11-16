@@ -172,6 +172,12 @@ export function SettingsDrawer({ open, onClose, settings, scan, onSettings, onSo
                   ? `${diag.unknownStockAircraft.length}, named from their folder`
                   : 'none'}
               </dd>
+              <dt>Stock aircraft named by search</dt>
+              <dd>
+                {(diag.searchedStockAircraft || []).length
+                  ? `${diag.searchedStockAircraft.length}, probably right, not certain`
+                  : 'none'}
+              </dd>
               <dt>Uncategorised</dt>
               <dd>
                 {diag.uncategorised.length ? `${diag.uncategorised.length} listed under "Other"` : 'none'}
@@ -190,6 +196,7 @@ export function SettingsDrawer({ open, onClose, settings, scan, onSettings, onSo
             <ChipList label="Liveries with no aircraft" items={orphans} />
             <ChipList label="Scenery with airports that have no code" items={noCode.map((pkg) => pkg.title)} />
             <ChipList label="Developer tags" items={diag.vendorTokens} />
+            <ChipList label="Named by search (folder: match)" items={diag.searchedStockAircraft} />
             <ChipList label="Not in catalog" items={diag.unknownStockAircraft} />
             <ChipList label="Uncategorised" items={diag.uncategorised} />
           </section>

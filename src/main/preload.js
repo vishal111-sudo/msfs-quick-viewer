@@ -15,6 +15,13 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('scan:progress', listener);
   },
 
+  /** Stock aircraft were named by a background lookup; a rescan will show them. */
+  onScanImproved: (handler) => {
+    const listener = (_event, count) => handler(count);
+    ipcRenderer.on('scan:improved', listener);
+    return () => ipcRenderer.removeListener('scan:improved', listener);
+  },
+
   getArt: (aircraftId, options) => ipcRenderer.invoke('art:get', aircraftId, options),
   setArtOverride: (aircraftId) => ipcRenderer.invoke('art:setOverride', aircraftId),
   pasteArtOverride: (aircraftId) => ipcRenderer.invoke('art:pasteOverride', aircraftId),

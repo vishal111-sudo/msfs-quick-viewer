@@ -37,7 +37,8 @@ function buildIndex(source) {
   const byCode = new Map();
   const grid = new Map();
 
-  for (const line of text.split('\n')) {
+  // Git may check the data file out with Windows line ends.
+  for (const line of text.split(/\r?\n/)) {
     if (!line) continue;
     const [codes, name, lat, lon, country, region, municipality, type] = line.split('\t');
     const [countryName, continent] = places.countries[country] || ['', ''];

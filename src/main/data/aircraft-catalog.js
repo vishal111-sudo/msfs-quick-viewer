@@ -218,12 +218,19 @@ function prettifySlug(slug) {
     .join(' ');
 }
 
+/** Names found by search (see ../identify.js). The written catalog always wins. */
+let searched = new Map();
+
+function setSearched(entries) {
+  searched = entries instanceof Map ? entries : new Map();
+}
+
 function lookup(slug) {
-  return CATALOG[slug] || null;
+  return CATALOG[slug] || searched.get(slug) || null;
 }
 
 function isSharedAsset(slug) {
   return SHARED_ASSET_SUFFIXES.some((suffix) => slug.endsWith(suffix));
 }
 
-module.exports = { CATALOG, lookup, prettifySlug, isSharedAsset };
+module.exports = { CATALOG, lookup, setSearched, prettifySlug, isSharedAsset };
