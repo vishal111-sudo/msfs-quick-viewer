@@ -8,6 +8,7 @@ const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, net, protocol, she
 
 const { scanAll, listInstalls } = require('./scanner');
 const { identifySlugs, readIdentified } = require('./identify');
+const { enginesFor, readEngines } = require('./stockengines');
 const { resolvePackagesRoot, candidateLocations } = require('./roots');
 const { JsonStore, DEFAULT_SETTINGS } = require('./store');
 const { ArtCache } = require('./art');
@@ -137,12 +138,16 @@ let identifying = false;
  * instant for them because the answers are on disk. Never runs with photos
  * off: that setting means no network at all.
  */
-async function identifyUnknown(slugs) {
-  if (identifying || !slugs.length || settings.get('artSource') === 'off') return;
+async function identifyUnknown(slugs, engineTitles) {
+  if (identifying || (!slugs.length && !engineTitles.length) || settings.get('artSource') === 'off') return;
   identifying = true;
   try {
-    const found = await identifySlugs(slugs, { cacheFile: identifyCacheFile(), budgetMs: 120000 });
-    if (found.size && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('scan:improved', found.size);
+    const named = slugs.length ? await identifySlugs(slugs, { cacheFile: identifyCacheFile(), budgetMs: 120000 }) : new Map();
+    // Only stock aircraft whose engine is still unknown are asked about, so
+    // anything that comes back is new.
+    const engines = engineTitles.length ? await enginesFor(engineTitles, { cacheFile: enginesCacheFile() }) : new Map();
+    const improved = named.size + engines.size;
+    if (improved && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('scan:improved', improved);
   } catch {
     // Naming is a nicety; the scan already stands without it.
   } finally {
@@ -151,17 +156,23 @@ async function identifyUnknown(slugs) {
 }
 
 const identifyCacheFile = () => path.join(app.getPath('userData'), 'identified-aircraft.json');
+const enginesCacheFile = () => path.join(app.getPath('userData'), 'stock-engines.json');
 
 async function runScan() {
   const result = await scanAll({
     searched: await readIdentified(identifyCacheFile()),
+    stockEngines: await readEngines(enginesCacheFile()),
     extraRoots: settings.get('extraRoots'),
     onProgress: (progress) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('scan:progress', progress);
     },
   });
   lastScan = await decorateScan(result);
-  identifyUnknown(result.diagnostics.unknownStockAircraft);
+  identifyUnknown(
+    result.diagnostics.unknownStockAircraft,
+    // Asked once each: a miss is remembered, so this list costs nothing later.
+    [...new Set(result.aircraft.filter((a) => a.sealed && a.engineSource !== 'search' && (a.wiki || a.name)).map((a) => a.wiki || a.name))],
+  );
   return lastScan;
 }
 

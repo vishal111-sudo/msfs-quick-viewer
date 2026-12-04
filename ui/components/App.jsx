@@ -116,7 +116,7 @@ export function App() {
     () =>
       api.onScanImproved(async (count) => {
         await rescan({ quiet: true });
-        toast(`Named ${plural(count, 'more stock aircraft', 'more stock aircraft')} by search`);
+        toast(`Filled in ${plural(count, 'stock aircraft', 'stock aircraft')} from Wikidata`);
       }),
     [rescan],
   );

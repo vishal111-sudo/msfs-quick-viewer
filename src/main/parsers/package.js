@@ -238,14 +238,44 @@ async function readPresetVariants(modelDir, resolve = identity) {
   return found;
 }
 
+// The sim's own numbering for [GENERALENGINEDATA] engine_type.
+const ENGINE_TYPE_CODES = { 0: 'Piston', 1: 'Jet', 2: 'None', 3: 'Turbine', 5: 'Turboprop' };
+
 /**
- * Last-resort `[GENERAL]` facts from `attachments/<creator>/<part>/config/aircraft.cfg`.
- * Some airliners (PMDG) only declare ICAO fields on the fuselage attachment.
- * Only read when the model itself declared nothing.
+ * What an engines.cfg says the aircraft is powered by. This is the flight
+ * model's own statement, so it is there even when the author filled in none
+ * of the descriptive ICAO fields.
+ */
+function engineFacts(cfg) {
+  if (!cfg) return {};
+  const code = Number.parseInt(get(cfg, 'GENERALENGINEDATA', 'engine_type'), 10);
+  const type = ENGINE_TYPE_CODES[code];
+  if (!type) return {};
+  const section = sectionsNamed(cfg, 'GENERALENGINEDATA')[0];
+  const engines = section ? [...section.keys.keys()].filter((key) => /^engine\.\d+$/i.test(key)).length : 0;
+  return engines ? { engineType: type, engineCount: engines } : { engineType: type };
+}
+
+/**
+ * Facts from `attachments/<creator>/<part>/config/`. Modular aircraft (PMDG,
+ * Fenix) declare nothing on the model itself: the ICAO fields sit on a
+ * fuselage attachment and the engines on an exterior one.
+ *
+ * Besides the first value found for each field, this reports what every
+ * attachment that states a field agrees on (`shared`). A folder can hold
+ * several aircraft, and only a unanimous value is true of all of them.
  */
 async function readAttachmentFacts(modelDir, resolve = identity) {
   const attachmentsRoot = path.join(modelDir, 'attachments');
   const merged = {};
+  const seen = new Map();
+  const note = (facts) => {
+    for (const [key, value] of Object.entries(facts)) {
+      if (merged[key] === undefined) merged[key] = value;
+      if (!seen.has(key)) seen.set(key, new Set());
+      seen.get(key).add(String(value));
+    }
+  };
 
   for (const creator of await readDir(attachmentsRoot)) {
     if (!creator.isDirectory()) continue;
@@ -253,14 +283,18 @@ async function readAttachmentFacts(modelDir, resolve = identity) {
 
     for (const part of await readDir(creatorDir)) {
       if (!part.isDirectory()) continue;
-      const cfg = await readCfgFile(path.join(creatorDir, part.name, 'config', 'aircraft.cfg'));
-      if (!cfg) continue;
-      for (const [key, value] of Object.entries(generalFacts(cfg, resolve))) {
-        if (merged[key] === undefined) merged[key] = value;
-      }
+      const config = path.join(creatorDir, part.name, 'config');
+      note(generalFacts(await readCfgFile(path.join(config, 'aircraft.cfg')), resolve));
+      // Only where the descriptive field is missing, so a stated ICAO engine
+      // type is never contradicted by the flight model's coarser code.
+      const engines = engineFacts(await readCfgFile(path.join(config, 'engines.cfg')));
+      note(Object.fromEntries(Object.entries(engines).map(([key, value]) => [`flightModel${key[0].toUpperCase()}${key.slice(1)}`, value])));
     }
   }
-  return merged;
+
+  const shared = {};
+  for (const [key, values] of seen) if (values.size === 1) shared[key] = merged[key];
+  return { ...merged, shared };
 }
 
 /** Readable label for one preset, e.g. "A319 · CFM · SL" or "Cargo Amphibian". */
@@ -423,9 +457,27 @@ async function readAirframe(modelDir, modelName, resolve = identity) {
     ...generalFacts(rootCfg, resolve),
     ...generalFacts(commonCfg, resolve),
   };
-  if (!facts.icaoType && !facts.icaoModel) {
-    Object.assign(facts, await readAttachmentFacts(modelDir, resolve), facts);
+  const fromAttachments = await readAttachmentFacts(modelDir, resolve);
+  const { shared, ...attachmentFacts } = fromAttachments;
+  if (!facts.icaoType && !facts.icaoModel) Object.assign(facts, attachmentFacts, facts);
+  // What every attachment agrees on is true of each aircraft in the folder.
+  facts.shared = shared;
+
+  // The flight model's engines, where no ICAO engine field was filled in.
+  const flightModel = {
+    ...engineFacts(await readCfgFile(path.join(modelDir, 'engines.cfg'))),
+    ...engineFacts(await readCfgFile(path.join(modelDir, 'common', 'config', 'engines.cfg'))),
+  };
+  if (!flightModel.engineType && shared.flightModelEngineType) {
+    flightModel.engineType = shared.flightModelEngineType;
+    if (shared.flightModelEngineCount) flightModel.engineCount = Number(shared.flightModelEngineCount);
   }
+  if (!facts.engineType && flightModel.engineType) {
+    facts.engineType = flightModel.engineType;
+    if (!facts.engineCount && flightModel.engineCount) facts.engineCount = flightModel.engineCount;
+  }
+  delete facts.flightModelEngineType;
+  delete facts.flightModelEngineCount;
 
   const variants = [...presetVariants, ...fltsim.variants].map((variant) => ({
     name: variant.name,

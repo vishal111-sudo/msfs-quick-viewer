@@ -33,7 +33,7 @@ certificate.
 * **Network**: fetches aircraft photos from Wikipedia or Wikimedia Commons,
   once per aircraft, only where no thumbnail exists on disk. For a stock
   aircraft it has no entry for, it looks the package's folder name up on
-  Wikidata, once. Set the photo source to **Off** in Settings and it makes no
+  Wikidata, once, and asks Wikidata what engines each stock aircraft has. Set the photo source to **Off** in Settings and it makes no
   network requests at all. It sends nothing about you or your system.
 
 ## What it scans
@@ -199,6 +199,13 @@ catalog always wins, a match has to pass checks that reject most wrong ones
 names), and whatever is accepted is marked **Named by search** on the
 aircraft and listed in Settings.
 
+A stock aircraft's engine comes from Wikidata's "powered by" statement where
+one exists, otherwise from its category where the category names the engine
+(a Piston aircraft has a piston engine), otherwise it stays Unknown. The
+aircraft panel says which. Add-ons always use what their own files state,
+including the flight model's `engines.cfg` when no descriptive field is
+filled in.
+
 Three things are curated word lists tuned against one library, and will have
 gaps: equipment vs role words, category keywords, and the stock aircraft
 catalog. A gap costs a worse name or a broader category, never a crash.
@@ -283,6 +290,7 @@ src/main/
   store.js              atomic JSON settings
   scenery.js            scenery packages: type, location, overlaps
   identify.js           names stock aircraft the catalog lacks, by search
+  stockengines.js       what powers a stock aircraft
   parsers/              cfg, locpak, package, streamed, taxonomy, bgl,
                         registration
   airports.js           airport lookup by position and by code

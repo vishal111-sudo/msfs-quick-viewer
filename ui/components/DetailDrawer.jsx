@@ -163,7 +163,9 @@ export function DetailDrawer({ aircraft: current, open, onClose, onPasteTarget }
             <Row term="Type role" value={aircraft.typeRole} />
             <Row
               term="Engines"
-              value={aircraft.engineCount ? `${aircraft.engineCount} × ${aircraft.engineType}` : aircraft.engineType}
+              value={`${aircraft.engineCount ? `${aircraft.engineCount} × ${aircraft.engineType}` : aircraft.engineType}${
+                aircraft.engineSource === 'search' ? ' (from Wikidata)' : aircraft.engineSource === 'category' ? ' (from its category)' : ''
+              }`}
             />
             <Row term="Wake category" value={aircraft.size} />
             <Row term="Developers" value={aircraft.developers.join(', ')} />

@@ -9,6 +9,10 @@ const { scanPackage } = require('./parsers/package');
 const { scanStreamedPackage } = require('./parsers/streamed');
 const { findConflicts, finishPackage, parseStockAirport, scanSceneryPackage, unifyDevelopers } = require('./scenery');
 const catalog = require('./data/aircraft-catalog');
+const { engineFromCategory } = require('./stockengines');
+
+/** Engines found for stock aircraft by an earlier lookup, by article title. */
+let stockEngines = new Map();
 const taxonomy = require('./parsers/taxonomy');
 const { chooseGroup } = require('./parsers/variants');
 
@@ -404,6 +408,9 @@ function mergeUnsealed(byKey, pkg, pending) {
       // only the first aircraft in a folder that holds several.
       aircraft.icaoType = aircraft.icaoType || group.icaoType;
       if (groups.length === 1) aircraft.icaoType = aircraft.icaoType || facts.icaoType;
+      // Several aircraft in one folder, but every part that states a type
+      // states the same one (PMDG's 737-800 and its conversions are all B738).
+      else if (facts.shared) aircraft.icaoType = aircraft.icaoType || facts.shared.icaoType;
       aircraft.icaoManufacturer = aircraft.icaoManufacturer || facts.icaoManufacturer;
       // The airframe's single ICAO model cannot describe every preset in it,
       // so only trust it when this folder holds one aircraft.
@@ -962,6 +969,23 @@ function finalise(aircraft) {
       name: [fullName, aircraft.model, aircraft.icaoType].filter(Boolean).join(' '),
     });
 
+  // A stock aircraft's files are encrypted, so its engine comes from a lookup
+  // where one answered, else from its category where that names the engine.
+  let { engineType, engineCount } = aircraft;
+  let engineSource;
+  if (aircraft.sealed && (!engineType || engineType === 'Unknown')) {
+    const looked = stockEngines.get(aircraft.wiki || fullName);
+    const implied = engineFromCategory(category);
+    if (looked) {
+      ({ engineType } = looked);
+      engineCount = looked.engineCount;
+      engineSource = 'search';
+    } else if (implied) {
+      engineType = implied;
+      engineSource = 'category';
+    }
+  }
+
   const thumbnail = resolveThumbnail(aircraft);
   // The aircraft's own developer leads; livery authors follow.
   const developers = [...aircraft.developers].sort((a, b) => {
@@ -993,9 +1017,11 @@ function finalise(aircraft) {
     icaoModel: aircraft.icaoModel,
     category,
     typeRole: aircraft.typeRole,
-    engineType: aircraft.engineType,
-    engineCount: aircraft.engineCount,
-    engineLabel: taxonomy.engineLabel(aircraft.engineType, aircraft.engineCount),
+    engineType,
+    engineCount,
+    engineLabel: taxonomy.engineLabel(engineType, engineCount),
+    /** 'search' or 'category' when the engine was not read from the aircraft's files. */
+    engineSource,
     size: taxonomy.sizeFromWtc(aircraft.wtc),
     sim: aircraft.sim,
     source: aircraft.source,
@@ -1049,6 +1075,7 @@ async function scanAll(options = {}) {
   // Stock aircraft named by an earlier lookup. Set afresh every scan, so a
   // scan given none (the tests) never inherits another's.
   catalog.setSearched(options.searched);
+  stockEngines = options.stockEngines instanceof Map ? options.stockEngines : new Map();
   const report = progressReporter(options.onProgress);
 
   report({ stage: 'detect' }, true);
