@@ -257,6 +257,20 @@ class ArtCache {
     return Boolean(existing);
   }
 
+  /**
+   * Drop what was fetched for one aircraft, so its photo is looked up again.
+   * Its name changed, so the old photo is probably of something else. A
+   * picture the person chose stays.
+   */
+  async forget(aircraftId) {
+    const entries = this.index.get('entries');
+    const entry = entries[this.entryKey(aircraftId)];
+    if (!entry) return;
+    delete entries[this.entryKey(aircraftId)];
+    await this.index.set({ entries });
+    if (entry.file) await fsp.rm(path.join(this.dir, entry.file), { force: true });
+  }
+
   /** Cached result for an aircraft, without touching the network. */
   async lookupCached(aircraftId) {
     const override = await this.findOverride(aircraftId);

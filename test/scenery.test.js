@@ -15,6 +15,8 @@ const {
   scanSceneryPackage,
   parseStockAirport,
   findConflicts,
+  markStockTiers,
+  stockAirportList,
   finishPackage,
   unifyDevelopers,
   locate,
@@ -426,6 +428,40 @@ test('stock airports are recognised from folder names only', () => {
   assert.equal(parseStockAirport('fs24-asobo-airport-keb-nanwalek').ident, 'KEB');
   assert.equal(parseStockAirport('fs24-asobo-aircraft-c172'), null);
   assert.equal(parseStockAirport('fs20-flytampa-lasvegas-airport'), null);
+});
+
+test('an add-on airport says whether the sim has a handcrafted one there, by any of its codes', () => {
+  const pkg = entry('a', [
+    { ident: 'KJFK', lat: 40.6, lon: -73.8 },
+    // Stored under its FAA code; the stock package uses the ICAO one.
+    { ident: 'DET', aliases: ['KDET', 'DET'], lat: 42.4, lon: -83 },
+    { ident: 'XYZ1', lat: 1, lon: 1 },
+    { lat: 2, lon: 2 },
+  ]);
+  const stock = ['fs24-asobo-airport-kjfk-new-york', 'fs24-microsoft-airport-kdet-detroit'].map(parseStockAirport);
+  markStockTiers([pkg], stock);
+  assert.deepEqual(
+    pkg.airports.map((airport) => airport.stockTier),
+    ['handcrafted', 'handcrafted', 'generated', undefined],
+    'no code means nothing to match, so no tier rather than a guess',
+  );
+  assert.deepEqual(finishPackage(pkg).stockTiers.sort(), ['Generated', 'Handcrafted']);
+});
+
+test('stock airports are listed once per code, placed by that code', (t) => {
+  t.after(() => airportData.useIndex(null));
+  airportData.useIndex({ airports: row('KAAA', 'Alpha Field', 10, 20, 'M'), places: PLACES });
+  const list = stockAirportList([
+    { ...parseStockAirport('fs20-asobo-airport-kaaa-alpha'), enabled: 'disabled' },
+    { ...parseStockAirport('fs24-asobo-airport-kaaa-alpha'), enabled: 'enabled' },
+    { ...parseStockAirport('fs24-asobo-airport-kzzz-nowhere'), enabled: 'enabled' },
+  ]);
+  assert.deepEqual(list.map((airport) => airport.ident), ['KAAA', 'KZZZ']);
+  const [alpha, unknown] = list;
+  assert.equal(alpha.name, 'Alpha Field');
+  assert.equal(alpha.lat, 10);
+  assert.equal(alpha.enabled, 'enabled', 'either version on means the airport is on');
+  assert.equal(unknown.lat, undefined, 'a code the database lacks is kept, unplaced');
 });
 
 test('an unrecorded package says so rather than claiming to be enabled', () => {

@@ -274,6 +274,53 @@ function parseStockAirport(folderName) {
   return { ident: match[3].toUpperCase(), publisher: match[2].toLowerCase(), sim: `fs${match[1]}`, folderName };
 }
 
+const TIER_LABELS = { handcrafted: 'Handcrafted', generated: 'Generated' };
+
+/**
+ * The stock airports that have a package of their own, one per code, placed
+ * from the airport database by that code. The sim builds every other airport
+ * from its airport data, so these are the handcrafted ones. A code the
+ * database does not know is kept but has no place on the map.
+ *
+ * @param {object[]} stock results of parseStockAirport, with `enabled`
+ */
+function stockAirportList(stock) {
+  const byIdent = new Map();
+  for (const entry of stock) {
+    const known = byIdent.get(entry.ident);
+    // FS2020 and FS2024 can both ship one; either being on means it is on.
+    if (known) {
+      if (entry.enabled !== 'disabled') known.enabled = entry.enabled;
+      continue;
+    }
+    const [match] = airportData.withCode(entry.ident);
+    byIdent.set(entry.ident, {
+      ident: entry.ident,
+      folderName: entry.folderName,
+      enabled: entry.enabled,
+      ...(match ? { lat: match.lat, lon: match.lon, ...placeOf(match) } : {}),
+    });
+  }
+  return [...byIdent.values()].sort((a, b) => a.ident.localeCompare(b.ident));
+}
+
+/**
+ * Say what the sim shows at each add-on airport without the add-on: its own
+ * handcrafted package, or the airport it generates from data. Mutates each
+ * airport's `stockTier`. An airport with no code cannot be matched, so it
+ * gets none.
+ */
+function markStockTiers(packages, stock) {
+  const handcrafted = new Set(stock.map((entry) => entry.ident));
+  for (const pkg of packages) {
+    for (const airport of pkg.airports) {
+      const codes = [airport.ident, ...(airport.aliases || [])].filter(Boolean);
+      if (!codes.length) continue;
+      airport.stockTier = codes.some((code) => handcrafted.has(code)) ? 'handcrafted' : 'generated';
+    }
+  }
+}
+
 /**
  * Mark packages that overlap. Mutates `conflicts` and `stockAirports`.
  *
@@ -357,6 +404,7 @@ function finishPackage(pkg) {
     ...pkg,
     countries: unique('country'),
     continents: unique('continent'),
+    stockTiers: unique('stockTier').map((tier) => TIER_LABELS[tier]),
     name: pkg.title,
     // Three states, not two. Content.xml only lists what the sim has recorded,
     // so a package added since then is unknown rather than enabled.
@@ -369,6 +417,8 @@ module.exports = {
   scanSceneryPackage,
   parseStockAirport,
   findConflicts,
+  markStockTiers,
+  stockAirportList,
   unifyDevelopers,
   finishPackage,
   locate,

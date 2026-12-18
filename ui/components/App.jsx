@@ -320,7 +320,7 @@ export function App() {
 
           {scenerySection && sceneryView === 'map' && phase === 'ready' ? (
             <Suspense fallback={<div className="scenery-map" />}>
-              <SceneryMap packages={shown} onOpen={openScenery} />
+              <SceneryMap packages={shown} stock={scan.scenery.stockAirports || []} onOpen={openScenery} />
             </Suspense>
           ) : phase === 'ready' && shown.length === 0 ? (
             <GridEmpty scan={scan} section={section} onClearFilters={clearEverything} onChooseFolder={chooseFolder} />
@@ -341,6 +341,8 @@ export function App() {
         open={Boolean(detail)}
         onClose={() => setDetailId(null)}
         onPasteTarget={setPasteTarget}
+        categories={scan ? scan.categories : []}
+        onRenamed={() => rescan({ quiet: true })}
       />
       <SceneryDrawer pkg={sceneryDetail} open={Boolean(sceneryDetail)} onClose={() => setSceneryId(null)} onOpen={openScenery} />
       <SettingsDrawer

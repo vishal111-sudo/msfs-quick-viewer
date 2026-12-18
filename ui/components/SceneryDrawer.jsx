@@ -39,6 +39,7 @@ export function SceneryDrawer({ pkg: current, open, onClose, onOpen }) {
   const located = pkg.airports.some((airport) => airport.identSource === 'location');
   const renamed = pkg.airports.some((airport) => airport.knownAs);
   const uncoded = pkg.airports.some((airport) => !airport.ident);
+  const generated = pkg.airports.some((airport) => airport.stockTier === 'generated');
   const note = statusNote(pkg.status);
 
   return (
@@ -85,8 +86,10 @@ export function SceneryDrawer({ pkg: current, open, onClose, onOpen }) {
 
         {pkg.stockAirports.length > 0 && (
           <section className="section">
-            <h3>Over stock airports</h3>
-            <p className="setting-note">The sim has its own package for these. This add-on is meant to sit over it, so nothing is wrong.</p>
+            <h3>Over handcrafted stock airports</h3>
+            <p className="setting-note">
+              The sim ships its own handcrafted package for these. This add-on is meant to sit over it, so nothing is wrong.
+            </p>
             <div className="tags">
               {pkg.stockAirports.map((ident) => (
                 <Badge key={ident} variant="outline" className="mono">
@@ -119,6 +122,11 @@ export function SceneryDrawer({ pkg: current, open, onClose, onOpen }) {
                     )}
                     {airportPlace(airport) && <span className="airport-place">{airportPlace(airport)}</span>}
                     <span className="airport-place mono">{formatCoordinates(airport)}</span>
+                    {airport.stockTier && (
+                      <span className="airport-place" data-tier={airport.stockTier}>
+                        Without it: {airport.stockTier === 'handcrafted' ? 'handcrafted stock airport' : 'generated stock airport'}
+                      </span>
+                    )}
                   </dd>
                 </React.Fragment>
               ))}
@@ -128,6 +136,11 @@ export function SceneryDrawer({ pkg: current, open, onClose, onOpen }) {
             )}
             {renamed && (
               <p className="setting-note">† The add-on's own code. The real airport at these coordinates is shown in brackets.</p>
+            )}
+            {generated && (
+              <p className="setting-note">
+                Generated: the sim has no package of its own for this airport, so it builds one from its airport data.
+              </p>
             )}
             {uncoded && (
               <p className="setting-note">

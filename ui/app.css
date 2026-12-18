@@ -728,6 +728,62 @@ body {
   gap: 8px;
 }
 
+/* Putting a stock aircraft's name right, inline in the detail panel. */
+.name-fix-panel {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.name-fix-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.name-fix-typed {
+  display: grid;
+  gap: 8px;
+}
+
+.name-fix-results {
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.name-fix-results button {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.name-fix-results button:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-default);
+}
+
+.name-fix-label {
+  font-size: 13px;
+}
+
+.name-fix-description {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .section {
   display: grid;
   gap: 10px;
@@ -1336,6 +1392,58 @@ body {
 
 .map-controls button:hover {
   border-color: var(--accent-primary);
+}
+
+/* Handcrafted stock airports: context under the add-ons, so smaller, hollow,
+   and never in the way of a click. */
+.map-stock {
+  position: absolute;
+  top: -3.5px;
+  left: -3.5px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--text-secondary);
+  border-radius: 50%;
+  background: var(--bg-deep);
+}
+
+.map-stock.off {
+  border-style: dotted;
+  opacity: 0.55;
+}
+
+.map-layers {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+
+.map-layers button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.map-layers button:hover,
+.map-layers button[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.map-stock-key {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--text-secondary);
+  border-radius: 50%;
 }
 
 .map-credit {

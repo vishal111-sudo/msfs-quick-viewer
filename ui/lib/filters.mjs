@@ -27,10 +27,11 @@ export const SCENERY_FACETS = [
     label: 'Overlaps',
     of: (s) => {
       if (s.conflicts.length) return 'Possible conflict';
-      if (s.companions.length) return 'Same developer';
-      return s.stockAirports.length ? 'Over stock airport' : null;
+      return s.companions.length ? 'Same developer' : null;
     },
   },
+  // What the sim shows there without the add-on. A package can cover both.
+  { key: 'stockTier', label: 'Stock airport', of: (s) => s.stockTiers },
   { key: 'continent', label: 'Continent', of: (s) => s.continents },
   // A package can span a border, so this one gives a list.
   { key: 'country', label: 'Country', of: (s) => s.countries, limit: 12 },

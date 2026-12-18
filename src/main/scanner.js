@@ -7,7 +7,15 @@ const { detectInstalls, resolvePackageDirs } = require('./roots');
 const { readContentState, stateFor } = require('./contentxml');
 const { scanPackage } = require('./parsers/package');
 const { scanStreamedPackage } = require('./parsers/streamed');
-const { findConflicts, finishPackage, parseStockAirport, scanSceneryPackage, unifyDevelopers } = require('./scenery');
+const {
+  findConflicts,
+  finishPackage,
+  markStockTiers,
+  parseStockAirport,
+  scanSceneryPackage,
+  stockAirportList,
+  unifyDevelopers,
+} = require('./scenery');
 const catalog = require('./data/aircraft-catalog');
 const { engineFromCategory } = require('./stockengines');
 
@@ -68,7 +76,7 @@ async function scanInstall({ install, contentState, jobs }, onJobDone) {
     let pkg = null;
     try {
       pkg = job.spec.sealed
-        ? scanStreamedPackage(job.dir, job.folderName, options)
+        ? await scanStreamedPackage(job.dir, job.folderName, options)
         : await scanPackage(job.dir, options);
     } catch (err) {
       pkg = null;
@@ -126,12 +134,16 @@ async function scanScenery(plans, report, progress) {
   );
   unifyDevelopers(packages);
   findConflicts(packages, stock);
+  markStockTiers(packages, stock);
+  const stockAirports = stockAirportList(stock);
 
   return {
     packages: packages
       .map(finishPackage)
       .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })),
-    stockAirportCount: new Set(stock.map((entry) => entry.ident)).size,
+    stockAirportCount: stockAirports.length,
+    // The handcrafted stock airports, for the map.
+    stockAirports,
   };
 }
 
@@ -497,9 +509,28 @@ function findVariationBase(routeKey, queue, byKey) {
   return tied ? null : best;
 }
 
+/**
+ * Stock aircraft by the SimObjects folder their package exposes. A folder
+ * claimed by two different aircraft identifies neither, so it is left out.
+ */
+function stockByFolder(byKey) {
+  const owners = new Map();
+  for (const aircraft of byKey.values()) {
+    for (const folder of aircraft.simObjectFolders || []) {
+      owners.set(folder, owners.has(folder) && owners.get(folder) !== aircraft ? null : aircraft);
+    }
+  }
+  return owners;
+}
+
 function routePendingLiveries(byKey, pending) {
+  const stockOwners = stockByFolder(byKey);
   for (const [frameKey, queue] of pending) {
-    const candidates = [...byKey.values()].filter((aircraft) => aircraft.frameKey === frameKey);
+    let candidates = [...byKey.values()].filter((aircraft) => aircraft.frameKey === frameKey);
+
+    // Paint aimed at a stock aircraft by the folder name its package exposes.
+    // This is the sim's own join, so it settles the owner outright.
+    if (!candidates.length && stockOwners.get(frameKey)) candidates = [stockOwners.get(frameKey)];
 
     // A variation whose named base is not installed under that name.
     if (!candidates.length && queue.some((entry) => entry.declaredBase)) {
@@ -567,6 +598,15 @@ function mergeStreamed(byKey, pkg) {
     aircraft.sim = parsed.sim;
     aircraft.sealed = true;
   }
+  // The package's own name for the aircraft, which is what a correction made
+  // by hand is filed under.
+  aircraft.stockSlug = parsed.slug;
+
+  // Only the aircraft's own package names its airframe folder: a stock
+  // livery's folder is paint, not somewhere other paint can be aimed.
+  if (!parsed.isLivery) {
+    aircraft.simObjectFolders = [...new Set([...(aircraft.simObjectFolders || []), ...(pkg.simObjectFolders || [])])];
+  }
 
   if (parsed.isLivery) {
     // A livery pack can arrive before (or without) its base package — seed the
@@ -579,6 +619,7 @@ function mergeStreamed(byKey, pkg) {
       aircraft.wiki = parsed.wiki;
       aircraft.identifiedBy = parsed.identifiedBy;
       aircraft.matched = parsed.matched;
+      aircraft.nameKnown = parsed.known;
       aircraft.sim = parsed.sim;
     }
     aircraft.liveries.push({
@@ -603,6 +644,7 @@ function mergeStreamed(byKey, pkg) {
   aircraft.wiki = parsed.wiki;
   aircraft.identifiedBy = parsed.identifiedBy;
   aircraft.matched = parsed.matched;
+  aircraft.nameKnown = parsed.known;
   aircraft.sim = parsed.sim;
 }
 
@@ -862,7 +904,26 @@ function betterCanonical(a, b) {
  * overlap fallback for livery-only entries that still have no home.
  */
 function reconcileDuplicates(byKey) {
-  const ordered = [...byKey.values()].sort((a, b) => (betterCanonical(a, b) === a ? -1 : 1));
+  // An add-on airframe folder named exactly like one a stock package exposes
+  // lands on the same path in the sim's file system, so it is that aircraft,
+  // modified. Only when the folder holds a single aircraft: presets sharing a
+  // folder are distinct aircraft and cannot all be the one stock plane.
+  const stockOwners = stockByFolder(byKey);
+  const byFrame = new Map();
+  for (const aircraft of byKey.values()) {
+    if (!aircraft.frameKey || aircraft.sealed) continue;
+    byFrame.set(aircraft.frameKey, [...(byFrame.get(aircraft.frameKey) || []), aircraft]);
+  }
+  for (const [frameKey, group] of byFrame) {
+    const stock = stockOwners.get(frameKey);
+    if (!stock || group.length !== 1 || !byKey.has(stock.id)) continue;
+    const [addon] = group;
+    const [target, source] = betterCanonical(addon, stock) === addon ? [addon, stock] : [stock, addon];
+    foldInto(target, source);
+    byKey.delete(source.id);
+  }
+
+  const ordered =[...byKey.values()].sort((a, b) => (betterCanonical(a, b) === a ? -1 : 1));
 
   const canonicalByAlias = new Map();
   for (const aircraft of ordered) {
@@ -1044,6 +1105,16 @@ function finalise(aircraft) {
     /** 'search' when a stock aircraft's name came from a lookup, not the catalog. */
     identifiedBy: aircraft.identifiedBy,
     matched: aircraft.matched,
+    /**
+     * Where a stock aircraft's name came from: 'hand', 'search', 'catalog', or
+     * 'folder' when nothing knew it. Undefined for add-ons, whose names are
+     * read from their own files.
+     */
+    nameSource: aircraft.sealed
+      ? aircraft.identifiedBy || (aircraft.nameKnown ? 'catalog' : 'folder')
+      : undefined,
+    /** What a correction by hand is filed under. Stock aircraft only. */
+    stockSlug: aircraft.sealed ? aircraft.stockSlug : undefined,
     searchText: [
       fullName,
       variantLabel,
@@ -1075,6 +1146,7 @@ async function scanAll(options = {}) {
   // Stock aircraft named by an earlier lookup. Set afresh every scan, so a
   // scan given none (the tests) never inherits another's.
   catalog.setSearched(options.searched);
+  catalog.setCorrected(options.corrected);
   stockEngines = options.stockEngines instanceof Map ? options.stockEngines : new Map();
   const report = progressReporter(options.onProgress);
 
@@ -1176,6 +1248,14 @@ async function scanAll(options = {}) {
             .map((pkg) => [pkg.parsed.slug, `${pkg.parsed.slug}: ${pkg.parsed.matched}`]),
         ).values(),
       ].sort(),
+      // Stock aircraft named by hand in the app, which outrank everything.
+      correctedStockAircraft: [
+        ...new Map(
+          allPackages
+            .filter((pkg) => pkg.sealed && pkg.parsed && pkg.parsed.identifiedBy === 'hand' && !pkg.parsed.isLivery)
+            .map((pkg) => [pkg.parsed.slug, `${pkg.parsed.slug}: ${pkg.parsed.name}`]),
+        ).values(),
+      ].sort(),
       // Aircraft the category heuristics could not place.
       uncategorised: aircraft.filter((entry) => entry.category === 'Other').map((entry) => entry.name),
       // Cards made entirely of paint: a livery whose aircraft was not found.
@@ -1201,6 +1281,8 @@ async function scanAll(options = {}) {
     },
     aircraft,
     scenery,
+    // The categories a stock aircraft can be given by hand.
+    categories: taxonomy.CATEGORIES,
   };
 }
 

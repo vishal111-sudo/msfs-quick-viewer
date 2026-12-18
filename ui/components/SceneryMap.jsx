@@ -13,6 +13,7 @@ import {
   linesToPath,
   minScale,
   pickerPlace,
+  project,
   ringsToPath,
   zoomAt,
 } from '../lib/map.mjs';
@@ -28,11 +29,12 @@ const BORDER_PATH = linesToPath(mesh(atlas, atlas.objects.countries, (a, b) => a
 
 const ZOOM_STEP = 1.6;
 
-export function SceneryMap({ packages, onOpen }) {
+export function SceneryMap({ packages, stock = [], onOpen }) {
   const frame = useRef(null);
   const [size, setSize] = useState(null);
   const [view, setView] = useState(null);
   const [picking, setPicking] = useState(null);
+  const [showStock, setShowStock] = useState(false);
   const drag = useRef(null);
 
   // Measure before painting, and follow the window. Keeping the pixel size in
@@ -52,6 +54,18 @@ export function SceneryMap({ packages, onOpen }) {
   }, []);
 
   const points = useMemo(() => mapPoints(packages), [packages]);
+  // Handcrafted stock airports: the sim's own detailed packages. Context, not
+  // add-ons, so they are small, never clustered, and have no card to open.
+  const stockPoints = useMemo(
+    () =>
+      stock
+        .filter((airport) => Number.isFinite(airport.lat) && Number.isFinite(airport.lon))
+        .map((airport) => {
+          const [wx, wy] = project(airport.lat, airport.lon);
+          return { ...airport, wx, wy };
+        }),
+    [stock],
+  );
   const k = view ? view.k : 1;
   const clusters = useMemo(() => clusterPoints(points, k), [points, k]);
 
@@ -125,6 +139,22 @@ export function SceneryMap({ packages, onOpen }) {
       )}
 
       {view &&
+        showStock &&
+        stockPoints.map((airport) => {
+          const at = place(airport);
+          if (!onScreen(at)) return null;
+          const off = airport.enabled === 'disabled';
+          return (
+            <span
+              key={airport.ident}
+              className={`map-stock${off ? ' off' : ''}`}
+              style={{ transform: `translate(${at[0]}px, ${at[1]}px)` }}
+              title={`${airport.ident}: ${airport.name || 'Stock airport'} (handcrafted stock${off ? ', switched off' : ''})`}
+            />
+          );
+        })}
+
+      {view &&
         clusters.map((cluster) => {
           const [x, y] = place(cluster);
           if (!onScreen([x, y])) return null;
@@ -160,6 +190,20 @@ export function SceneryMap({ packages, onOpen }) {
               <span className="map-picker-title">{point.title}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {stockPoints.length > 0 && (
+        <div className="map-layers">
+          <button
+            type="button"
+            id="toggle-stock-airports"
+            aria-pressed={showStock}
+            onClick={() => setShowStock((value) => !value)}
+          >
+            <span className="map-stock-key" aria-hidden="true" />
+            Handcrafted stock airports ({stockPoints.length})
+          </button>
         </div>
       )}
 

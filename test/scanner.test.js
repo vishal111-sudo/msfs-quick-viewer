@@ -95,3 +95,15 @@ test('an aircraft takes its version from the package that ships it, not a livery
   assert.equal(byName(result, 'Airbus A319').version, '2.4.0.4720');
   assert.equal(byName(result, 'Acme C99').version, '1.2.3');
 });
+
+test('paint reaches a stock aircraft through the SimObjects folder its package exposes', async () => {
+  // The stock package is fs24-asobo-aircraft-208b-grand-caravan-ex; the paint
+  // names asobo_c208b, the folder inside it. No word of one is in the other.
+  const result = await library();
+  const caravan = result.aircraft.find((aircraft) => aircraft.key === '208b-grand-caravan-ex');
+  assert.ok(caravan, 'stock Grand Caravan card missing');
+  assert.ok(
+    caravan.liveries.some((livery) => /bush ops/i.test(livery.name)),
+    `Bush Ops not on the Grand Caravan; it has: ${caravan.liveries.map((l) => l.name).join(', ')}`,
+  );
+});

@@ -218,19 +218,26 @@ function prettifySlug(slug) {
     .join(' ');
 }
 
-/** Names found by search (see ../identify.js). The written catalog always wins. */
+/** Names found by search (see ../identify.js). The written catalog wins over these. */
 let searched = new Map();
+
+/** Names a person set by hand (see ../corrections.js). These win over both. */
+let corrected = new Map();
 
 function setSearched(entries) {
   searched = entries instanceof Map ? entries : new Map();
 }
 
+function setCorrected(entries) {
+  corrected = entries instanceof Map ? entries : new Map();
+}
+
 function lookup(slug) {
-  return CATALOG[slug] || searched.get(slug) || null;
+  return corrected.get(slug) || CATALOG[slug] || searched.get(slug) || null;
 }
 
 function isSharedAsset(slug) {
   return SHARED_ASSET_SUFFIXES.some((suffix) => slug.endsWith(suffix));
 }
 
-module.exports = { CATALOG, lookup, setSearched, prettifySlug, isSharedAsset };
+module.exports = { CATALOG, lookup, setSearched, setCorrected, prettifySlug, isSharedAsset };

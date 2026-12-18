@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { SidePanel, useLast } from '@/components/ui/side-panel';
 
 import { artStore, requestArt, useArt } from '../lib/art.js';
+import { NameFix } from './NameFix.jsx';
 import { orDash, versionLabel } from '../lib/format.mjs';
 import { toast } from '../lib/ui.js';
 
@@ -36,7 +37,7 @@ function Row({ term, value }) {
 }
 
 /** The detail drawer. `onPasteTarget` hands App the paste action while open. */
-export function DetailDrawer({ aircraft: current, open, onClose, onPasteTarget }) {
+export function DetailDrawer({ aircraft: current, open, onClose, onPasteTarget, categories, onRenamed }) {
   const aircraft = useLast(current);
   const art = useArt(aircraft ? aircraft.id : '');
   const [searching, setSearching] = useState(false);
@@ -119,13 +120,7 @@ export function DetailDrawer({ aircraft: current, open, onClose, onPasteTarget }
         )}
 
         <p className="detail-sub">{[aircraft.developer, aircraft.sim].filter(Boolean).join(' · ')}</p>
-        {aircraft.identifiedBy === 'search' && (
-          <p className="setting-note" id="identified-note">
-            Named by search. This is a stock aircraft the app has no entry for, and its files are encrypted, so its
-            folder name was looked up on Wikidata and matched to "{aircraft.matched}". That is probably right, not
-            certain.
-          </p>
-        )}
+        <NameFix aircraft={aircraft} categories={categories} onSaved={onRenamed} />
         <div className="tags">
           {chips.map((value) => (
             <Badge key={value} variant="outline" className={value === aircraft.icaoType ? 'mono' : undefined}>

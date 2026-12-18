@@ -146,39 +146,79 @@ async function identifyOne(slug, fetchJson, searched) {
       const namesOf = (candidate) => [candidate.labels.en.value, ...((candidate.aliases || {}).en || []).map((alias) => alias.value)];
       const entity = (await searched.get(query)).find((candidate) => accept(tokens, count, namesOf(candidate)));
       if (!entity) continue;
-      const { id } = entity;
-      const label = entity.labels.en.value;
-
-      const claims = entity.claims || {};
-      const classIds = [...itemIds(claims, P_INSTANCE), ...itemIds(claims, P_SUBCLASS), ...itemIds(claims, P_USE)];
-      const makerIds = itemIds(claims, P_MANUFACTURER).slice(0, 1);
-      const related = [...new Set([...classIds, ...makerIds])].slice(0, 40);
-      const names = related.length
-        ? (await fetchJson({ action: 'wbgetentities', ids: related.join('|'), props: 'labels', languages: 'en' })).entities || {}
-        : {};
-      const nameOf = (entityId) => (names[entityId] && names[entityId].labels && names[entityId].labels.en ? names[entityId].labels.en.value : '');
-
-      const flight = ((claims[P_FIRST_FLIGHT] || [])[0] || {}).mainsnak;
-      const year = flight && flight.datavalue ? Number(/^[+-](\d{4})/.exec(flight.datavalue.value.time || '')?.[1]) : NaN;
-      const description = (entity.descriptions && entity.descriptions.en && entity.descriptions.en.value) || '';
-      const maker = makerIds.length ? nameOf(makerIds[0]) : '';
-      const extra = tokens.slice(count);
-
-      return {
-        // The paint or edition the folder names after the aircraft itself.
-        name: extra.length ? `${label} (${prettify(extra)})` : label,
-        // Only when the name already leads with it: Wikidata's maker is often
-        // today's owner of the design, which would read oddly in front.
-        manufacturer: maker && squash(label).startsWith(squash(maker.split(' ')[0])) ? maker : undefined,
-        category: categoryFor({ classes: classIds.map(nameOf), description, firstFlight: Number.isFinite(year) ? year : null }),
-        wiki: (entity.sitelinks && entity.sitelinks.enwiki && entity.sitelinks.enwiki.title) || undefined,
-        identifiedBy: 'search',
-        wikidata: id,
-        matched: label,
-      };
+      return { ...(await describe(entity, tokens.slice(count), fetchJson)), identifiedBy: 'search' };
     }
   }
   return null;
+}
+
+/**
+ * A catalog-shaped entry for one Wikidata item.
+ * @param {string[]} extra words the folder adds after the aircraft's name
+ */
+async function describe(entity, extra, fetchJson) {
+  const { id } = entity;
+  const label = entity.labels.en.value;
+
+  const claims = entity.claims || {};
+  const classIds = [...itemIds(claims, P_INSTANCE), ...itemIds(claims, P_SUBCLASS), ...itemIds(claims, P_USE)];
+  const makerIds = itemIds(claims, P_MANUFACTURER).slice(0, 1);
+  const related = [...new Set([...classIds, ...makerIds])].slice(0, 40);
+  const names = related.length
+    ? (await fetchJson({ action: 'wbgetentities', ids: related.join('|'), props: 'labels', languages: 'en' })).entities || {}
+    : {};
+  const nameOf = (entityId) => (names[entityId] && names[entityId].labels && names[entityId].labels.en ? names[entityId].labels.en.value : '');
+
+  const flight = ((claims[P_FIRST_FLIGHT] || [])[0] || {}).mainsnak;
+  const year = flight && flight.datavalue ? Number(/^[+-](\d{4})/.exec(flight.datavalue.value.time || '')?.[1]) : NaN;
+  const description = (entity.descriptions && entity.descriptions.en && entity.descriptions.en.value) || '';
+  const maker = makerIds.length ? nameOf(makerIds[0]) : '';
+
+  return {
+    // The paint or edition the folder names after the aircraft itself.
+    name: extra.length ? `${label} (${prettify(extra)})` : label,
+    // Only when the name already leads with it: Wikidata's maker is often
+    // today's owner of the design, which would read oddly in front.
+    manufacturer: maker && squash(label).startsWith(squash(maker.split(' ')[0])) ? maker : undefined,
+    category: categoryFor({ classes: classIds.map(nameOf), description, firstFlight: Number.isFinite(year) ? year : null }),
+    wiki: (entity.sitelinks && entity.sitelinks.enwiki && entity.sitelinks.enwiki.title) || undefined,
+    wikidata: id,
+    matched: label,
+  };
+}
+
+/** How many choices a person is offered for a typed search. */
+const CHOICES = 6;
+
+/**
+ * Aircraft types matching what a person typed, for them to choose from. No
+ * checks: the person is the check.
+ * @returns {Promise<{ id: string, label: string, description: string }[]>}
+ */
+async function searchAircraft(query, fetchJson = defaultFetchJson) {
+  const text = String(query || '').trim().slice(0, 100);
+  if (!text) return [];
+  const result = await fetchJson({ action: 'query', list: 'search', srsearch: `${text} ${AIRCRAFT_ONLY}`, srlimit: String(CHOICES) });
+  const ids = ((result.query && result.query.search) || []).map((hit) => hit.title).filter((id) => /^Q\d+$/.test(id));
+  if (!ids.length) return [];
+  const got = (await fetchJson({ action: 'wbgetentities', ids: ids.join('|'), props: 'labels|descriptions', languages: 'en' })).entities || {};
+  return ids
+    .map((id) => got[id])
+    .filter((entity) => entity && entity.labels && entity.labels.en)
+    .map((entity) => ({
+      id: entity.id,
+      label: entity.labels.en.value,
+      description: (entity.descriptions && entity.descriptions.en && entity.descriptions.en.value) || '',
+    }));
+}
+
+/** The entry for an item a person chose. Null for an id that is not one. */
+async function entryForItem(id, fetchJson = defaultFetchJson) {
+  if (!/^Q\d+$/.test(String(id))) return null;
+  const got = await fetchJson({ action: 'wbgetentities', ids: id, props: 'labels|aliases|descriptions|claims|sitelinks', languages: 'en', sitefilter: 'enwiki' });
+  const entity = got.entities && got.entities[id];
+  if (!entity || !entity.labels || !entity.labels.en) return null;
+  return describe(entity, [], fetchJson);
 }
 
 async function readCache(file) {
@@ -249,4 +289,4 @@ async function readIdentified(cacheFile) {
   return found;
 }
 
-module.exports = { identifySlugs, readIdentified, accept, categoryFor, squash };
+module.exports = { identifySlugs, readIdentified, searchAircraft, entryForItem, accept, categoryFor, squash };

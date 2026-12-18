@@ -7,7 +7,8 @@ const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, net, protocol, shell } = require('electron');
 
 const { scanAll, listInstalls } = require('./scanner');
-const { identifySlugs, readIdentified } = require('./identify');
+const { identifySlugs, readIdentified, searchAircraft, entryForItem } = require('./identify');
+const { readCorrections, saveCorrection } = require('./corrections');
 const { enginesFor, readEngines } = require('./stockengines');
 const { resolvePackagesRoot, candidateLocations } = require('./roots');
 const { JsonStore, DEFAULT_SETTINGS } = require('./store');
@@ -157,10 +158,12 @@ async function identifyUnknown(slugs, engineTitles) {
 
 const identifyCacheFile = () => path.join(app.getPath('userData'), 'identified-aircraft.json');
 const enginesCacheFile = () => path.join(app.getPath('userData'), 'stock-engines.json');
+const correctionsFile = () => path.join(app.getPath('userData'), 'aircraft-corrections.json');
 
 async function runScan() {
   const result = await scanAll({
     searched: await readIdentified(identifyCacheFile()),
+    corrected: await readCorrections(correctionsFile()),
     stockEngines: await readEngines(enginesCacheFile()),
     extraRoots: settings.get('extraRoots'),
     onProgress: (progress) => {
@@ -236,6 +239,44 @@ function registerIpc() {
   });
 
   ipcMain.handle('art:clearOverride', async (_event, aircraftId) => artCache.clearOverride(aircraftId));
+
+  // Stock aircraft names, set by hand. The search goes online, so it follows
+  // the same rule as photos: off means no network at all.
+  ipcMain.handle('names:search', async (_event, query) => {
+    if (settings.get('artSource') === 'off') return { offline: true, results: [] };
+    try {
+      return { results: await searchAircraft(query) };
+    } catch {
+      return { failed: true, results: [] };
+    }
+  });
+
+  /**
+   * `choice` is `{ wikidata }` for a search result, `{ name, manufacturer,
+   * category }` for a name typed in, or null to drop the correction.
+   */
+  ipcMain.handle('names:correct', async (_event, aircraftId, choice) => {
+    const aircraft = findAircraft(aircraftId);
+    // Only stock aircraft: an add-on's name is read from its own files.
+    if (!aircraft || !aircraft.sealed || !aircraft.stockSlug) return { ok: false };
+    let entry = null;
+    if (choice && choice.wikidata) {
+      if (settings.get('artSource') === 'off') return { ok: false, offline: true };
+      try {
+        entry = await entryForItem(choice.wikidata);
+      } catch {
+        return { ok: false, failed: true };
+      }
+      if (!entry) return { ok: false };
+    } else if (choice) {
+      entry = choice;
+    }
+    const saved = await saveCorrection(correctionsFile(), aircraft.stockSlug, entry);
+    if (choice && !saved) return { ok: false };
+    // A photo found under the old name is likely of the wrong aircraft.
+    await artCache.forget(aircraftId);
+    return { ok: true };
+  });
 
   ipcMain.handle('art:sources', () => ({
     sources: listSources(),

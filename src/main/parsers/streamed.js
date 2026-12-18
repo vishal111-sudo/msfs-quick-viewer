@@ -1,5 +1,8 @@
 'use strict';
 
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+
 const catalog = require('../data/aircraft-catalog');
 
 // Streamed packages are encrypted, so everything below comes from the folder
@@ -96,15 +99,43 @@ function parseStreamedName(folderName) {
   };
 }
 
+async function listDirs(dir) {
+  try {
+    const entries = await fsp.readdir(dir, { withFileTypes: true });
+    return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The SimObjects folders a stock package exposes, lower-cased.
+ *
+ * Most stock packages are a single encrypted archive, but some leave the
+ * `content/SimObjects/<kind>/<folder>` tree readable (`asobo_c208b` inside
+ * `fs24-asobo-aircraft-208b-grand-caravan-ex`). That folder is the name an
+ * add-on livery's `base_container` or its own airframe folder points at, so it
+ * joins the two exactly where the package name alone cannot.
+ */
+async function readSimObjectFolders(pkgDir) {
+  const root = path.join(pkgDir, 'content', 'SimObjects');
+  const folders = [];
+  for (const kind of await listDirs(root)) {
+    for (const folder of await listDirs(path.join(root, kind))) folders.push(folder.toLowerCase());
+  }
+  return [...new Set(folders)];
+}
+
 /**
  * Build the record the scanner stores for one streamed package folder.
  * Shares the shape of `parsers/package.js` output where it matters.
  */
-function scanStreamedPackage(pkgDir, folderName, { source, label }) {
+async function scanStreamedPackage(pkgDir, folderName, { source, label }) {
   const parsed = parseStreamedName(folderName);
   if (!parsed || parsed.isSharedAsset) return null;
 
   return {
+    simObjectFolders: await readSimObjectFolders(pkgDir),
     folderName,
     dir: pkgDir,
     source,
@@ -121,4 +152,4 @@ function scanStreamedPackage(pkgDir, folderName, { source, label }) {
   };
 }
 
-module.exports = { parseStreamedName, scanStreamedPackage };
+module.exports = { parseStreamedName, scanStreamedPackage, readSimObjectFolders };

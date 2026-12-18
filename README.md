@@ -136,20 +136,34 @@ anything:
   both are loaded. That can be a real clash, or one can be a patch for the
   other, and the files cannot show which.
 * **Same developer:** often a deliberate pair.
-* **Over stock airport:** normal, and only worth knowing.
+* **Over a handcrafted stock airport:** normal, and only worth knowing. Shown in
+  the package's panel, with whether the stock version is switched off.
+
+Each add-on airport also says what the sim shows there without it, and the
+**Stock airport** filter sorts by it:
+
+* **Handcrafted:** the sim ships a package of its own for that airport
+  (`fs24-asobo-airport-kjfk-...`), matched by any code the airport goes by.
+* **Generated:** no such package, so the sim builds the airport from its
+  airport data.
+
+That is read from the stock packages on this install, so it follows whatever
+edition and updates you have.
 
 The Map view shows the same packages on a world map, and the sidebar filters
 apply to it. Nearby airports merge into a numbered marker that zooms in when
 clicked, and add-ons for the same airport open a list. Amber marks a possible
-conflict. The map is bundled, so it works offline. Base map data is from
+conflict. **Handcrafted stock airports** adds the sim's own handcrafted
+airports as hollow markers, so you can see where the default scenery is
+detailed. The map is bundled, so it works offline. Base map data is from
 [Natural Earth](https://www.naturalearthdata.com/), which is public domain.
 
 Airport data is from [OurAirports](https://ourairports.com/data/), also public
 domain. `node scripts/build-airports.js <folder>` rebuilds it from a fresh
 download.
 
-Stock scenery is not listed yet, and landmark or city packs have no location
-because they contain no airport record.
+Stock scenery packages other than airports are not listed, and landmark or
+city packs have no location because they contain no airport record.
 
 ## Look
 
@@ -198,6 +212,16 @@ catalog always wins, a match has to pass checks that reject most wrong ones
 (a model designation in the folder name must appear in the match's own
 names), and whatever is accepted is marked **Named by search** on the
 aircraft and listed in Settings.
+
+Any stock aircraft's name can be put right by hand: **Wrong name?** in its
+panel searches Wikidata and lets you pick the aircraft, or takes a name you
+type. That wins over the catalog and the search, is kept on this computer
+only, and **Undo** puts the app's own name back.
+
+Paint for a stock aircraft finds it through the SimObjects folder its package
+leaves readable (`asobo_c208b` inside `fs24-asobo-aircraft-208b-grand-caravan-ex`),
+which is the same folder an add-on livery's `base_container` names. Name
+matching is only the fallback for packages that keep even that encrypted.
 
 A stock aircraft's engine comes from Wikidata's "powered by" statement where
 one exists, otherwise from its category where the category names the engine
@@ -269,6 +293,7 @@ Build the UI first (`npm run build:ui`) for the `electron` ones.
 node scripts/probe-scan.js                # full scan: counts, categories, developers
 node scripts/probe.js <packageName>       # detail for one package
 npx electron scripts/smoke.js             # boot, screenshot, report console errors
+npx electron scripts/ui-checks.js         # scenery tiers, map layer, naming by hand
 npx electron scripts/probe-first-run.js   # a new user's first launch, on a timeline
 npx electron scripts/inspect.js           # contrast in both themes, fails below WCAG AA
 npx electron scripts/screenshots.js       # regenerate the README screenshots
@@ -290,6 +315,7 @@ src/main/
   store.js              atomic JSON settings
   scenery.js            scenery packages: type, location, overlaps
   identify.js           names stock aircraft the catalog lacks, by search
+  corrections.js        stock aircraft names set by hand
   stockengines.js       what powers a stock aircraft
   parsers/              cfg, locpak, package, streamed, taxonomy, bgl,
                         registration

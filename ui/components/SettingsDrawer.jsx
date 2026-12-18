@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Choice } from '@/components/ui/choice';
 import { SidePanel } from '@/components/ui/side-panel';
 
 import { installLabel, plural } from '../lib/format.mjs';
@@ -15,24 +15,6 @@ const THEMES = [
   { value: 'light', label: 'Light' },
   { value: 'system', label: 'Match Windows' },
 ];
-
-/** A select that shows the chosen option's label and lists the rest. */
-function Choice({ id, label, items, value, onChange }) {
-  return (
-    <Select items={items} value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} size="sm" className="setting-select" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 function ChipList({ label, items }) {
   if (!items || !items.length) return null;
@@ -178,6 +160,8 @@ export function SettingsDrawer({ open, onClose, settings, scan, onSettings, onSo
                   ? `${diag.searchedStockAircraft.length}, probably right, not certain`
                   : 'none'}
               </dd>
+              <dt>Stock aircraft named by you</dt>
+              <dd>{(diag.correctedStockAircraft || []).length || 'none'}</dd>
               <dt>Uncategorised</dt>
               <dd>
                 {diag.uncategorised.length ? `${diag.uncategorised.length} listed under "Other"` : 'none'}
@@ -197,6 +181,7 @@ export function SettingsDrawer({ open, onClose, settings, scan, onSettings, onSo
             <ChipList label="Scenery with airports that have no code" items={noCode.map((pkg) => pkg.title)} />
             <ChipList label="Developer tags" items={diag.vendorTokens} />
             <ChipList label="Named by search (folder: match)" items={diag.searchedStockAircraft} />
+            <ChipList label="Named by you (folder: name)" items={diag.correctedStockAircraft} />
             <ChipList label="Not in catalog" items={diag.unknownStockAircraft} />
             <ChipList label="Uncategorised" items={diag.uncategorised} />
           </section>

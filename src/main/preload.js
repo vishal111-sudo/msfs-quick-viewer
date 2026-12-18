@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('api', {
   artCacheInfo: () => ipcRenderer.invoke('art:cacheInfo'),
   clearArtCache: () => ipcRenderer.invoke('art:clearCache'),
 
+  /** Stock aircraft only: search for the right name, or set or clear one. */
+  searchNames: (query) => ipcRenderer.invoke('names:search', query),
+  correctName: (aircraftId, choice) => ipcRenderer.invoke('names:correct', aircraftId, choice),
+
   openPath: (target) => ipcRenderer.invoke('shell:openPath', target),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
 
