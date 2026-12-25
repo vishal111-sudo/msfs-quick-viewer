@@ -41,6 +41,10 @@ const CATALOG = {
   dc3: { name: 'DC-3', manufacturer: 'Douglas', category: 'Vintage', wiki: 'Douglas DC-3' },
   c47: { name: 'C-47 Skytrain', manufacturer: 'Douglas', category: 'Vintage', wiki: 'Douglas C-47 Skytrain' },
 
+  // --- Bombardier ---
+  // One package for the family; which models it holds is encrypted.
+  crj: { name: 'CRJ', manufacturer: 'Bombardier', category: 'Airliner', wiki: 'Bombardier CRJ700 series' },
+
   // --- Cessna / Textron ---
   '208b-grand-caravan-ex': { name: '208B Grand Caravan EX', manufacturer: 'Cessna', category: 'Turboprop', wiki: 'Cessna 208 Caravan' },
   c152: { name: '152', manufacturer: 'Cessna', category: 'Piston', wiki: 'Cessna 152' },
@@ -54,6 +58,8 @@ const CATALOG = {
   'c400-corvalis': { name: '400 Corvalis TT', manufacturer: 'Cessna', category: 'Piston', wiki: 'Columbia 400' },
   'c404-titan': { name: '404 Titan', manufacturer: 'Cessna', category: 'Piston', wiki: 'Cessna 404 Titan' },
   'c408-skycourier': { name: '408 SkyCourier', manufacturer: 'Cessna', category: 'Turboprop', wiki: 'Cessna SkyCourier' },
+  // Slug is the ICAO type designator.
+  c750: { name: 'Citation X', manufacturer: 'Cessna', category: 'Business Jet', wiki: 'Cessna Citation X' },
   cj4: { name: 'Citation CJ4', manufacturer: 'Cessna', category: 'Business Jet', wiki: 'Cessna CitationJet/M2' },
   longitude: { name: 'Citation Longitude', manufacturer: 'Cessna', category: 'Business Jet', wiki: 'Cessna Citation Longitude' },
   'longitude-enhanced': { name: 'Citation Longitude (Enhanced)', manufacturer: 'Cessna', category: 'Business Jet', wiki: 'Cessna Citation Longitude' },

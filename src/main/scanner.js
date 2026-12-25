@@ -86,14 +86,18 @@ async function scanInstall({ install, contentState, jobs }, onJobDone) {
 
     onJobDone(job);
 
-    if (!pkg) return null;
+    if (!pkg || pkg.skipped) return pkg;
     pkg.install = install.id;
     pkg.sim = install.sim;
     pkg.enabled = stateFor(contentState, job.folderName);
     return pkg;
   });
 
-  return { scanned: jobs.length, packages: packages.filter(Boolean) };
+  return {
+    scanned: jobs.length,
+    packages: packages.filter((pkg) => pkg && !pkg.skipped),
+    skipped: packages.filter((pkg) => pkg && pkg.skipped).map((pkg) => pkg.folderName),
+  };
 }
 
 /**
@@ -1221,11 +1225,13 @@ async function scanAll(options = {}) {
   const byKey = new Map();
   let scanned = 0;
   const allPackages = [];
+  const skippedStock = [];
 
   for (const plan of plans) {
     const result = await scanInstall(plan, onJobDone);
     scanned += result.scanned;
     allPackages.push(...result.packages);
+    skippedStock.push(...result.skipped);
   }
 
   const scenery = await scanScenery(plans, report, progress);
@@ -1288,6 +1294,9 @@ async function scanAll(options = {}) {
             .map((pkg) => [pkg.parsed.slug, `${pkg.parsed.slug}: ${pkg.parsed.name}`]),
         ).values(),
       ].sort(),
+      // Stock packages left out although they hold an airframe folder: shared
+      // parts, normally. An aircraft in this list is one the rules got wrong.
+      skippedStockPackages: [...new Set(skippedStock)].sort(),
       // Aircraft the category heuristics could not place.
       uncategorised: aircraft.filter((entry) => entry.category === 'Other').map((entry) => entry.name),
       // Cards made entirely of paint: a livery whose aircraft was not found.

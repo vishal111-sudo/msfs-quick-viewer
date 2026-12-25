@@ -207,7 +207,10 @@ never mentions. Only sim-internal forms are hard-coded, since those have no
 manifest to read.
 
 Stock aircraft are the exception to reading the files. The sim encrypts them,
-so the folder name is the only fact on disk. A written catalog names the ones
+so the package's folder name is nearly the only fact on disk. A package counts
+as an aircraft when that name says so, or when it leaves a folder under
+`SimObjects/Airplanes` readable, which is how a package named only for its type
+(`fs24-msfsffx-c750`, the Citation X) is found. A written catalog names the ones
 that existed when it was made. Anything newer is looked up on Wikidata in the
 background after a scan, so a sim update's new aircraft get a name, maker and
 category without a new version of this app. A search is not a fact: measured

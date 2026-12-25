@@ -10,9 +10,10 @@ const catalog = require('../data/aircraft-catalog');
 //
 //   fs<20|24>-<developer>-aircraft-<slug>[-livery-<liverySlug>]
 //
-// with a handful of older packages that skip the `-aircraft-` segment
-// (`fs20-aerosoft-crj`). Anything that does not look like an aircraft package
-// is rejected so the scanner can skip it.
+// Some skip the `-aircraft-` segment (`fs20-aerosoft-crj`). Those count when
+// the package leaves an airframe folder readable, `content/SimObjects/Airplanes/
+// <folder>`, or when the catalog knows the slug. Anything else is rejected so
+// the scanner can skip it.
 
 const NAME = /^(fs2[04])-([a-z0-9]+)-(.+)$/;
 
@@ -27,7 +28,7 @@ const DEVELOPER_NAMES = {
   fsdreamteam: 'FSDreamTeam',
   climax: 'Climax Studios',
   awdesigns: 'AW Designs',
-  msfsffx: 'MSFS FFX',
+  msfsffx: 'FlightFX',
 };
 
 // Packages that carry `aircraft` in the name but are not flyable aeroplanes:
@@ -41,24 +42,29 @@ const NON_AIRCRAFT_HINTS = [
   'passiveaircraft',
 ];
 
+/** AI traffic, which the sim's own naming always marks. */
+const TRAFFIC_HINT = 'passiveaircraft';
+
 function developerName(key) {
   return DEVELOPER_NAMES[key] || key.charAt(0).toUpperCase() + key.slice(1);
 }
 
 /**
  * Parse a streamed package folder name.
+ * @param {string} folderName
+ * @param {boolean} hasAirframe the package exposes a folder under `Airplanes`
  * @returns {object|null} null when the folder is not an aircraft package.
  */
-function parseStreamedName(folderName) {
+function parseStreamedName(folderName, hasAirframe = false) {
   const lower = folderName.toLowerCase();
   const match = NAME.exec(lower);
   if (!match) return null;
 
   const [, simTag, developerKey, rest] = match;
   if (!/(^|-)aircraft(-|$)/.test(rest) && !/(^|-)livery(-|$)/.test(rest)) {
-    // Older packages name the aircraft directly (fs20-aerosoft-crj). Only the
-    // catalog can tell us whether that slug is an aircraft.
-    if (!catalog.lookup(rest)) return null;
+    // Some packages name the aircraft directly (fs20-aerosoft-crj). The slug
+    // alone could as well be a city, so something else has to vouch for it.
+    if (!hasAirframe && !catalog.lookup(rest)) return null;
   }
   if (NON_AIRCRAFT_HINTS.some((hint) => lower.includes(hint))) return null;
 
@@ -108,6 +114,11 @@ async function listDirs(dir) {
   }
 }
 
+/** Whether the package leaves an airframe's folder readable. */
+async function exposesAirframe(pkgDir) {
+  return (await listDirs(path.join(pkgDir, 'content', 'SimObjects', 'Airplanes'))).length > 0;
+}
+
 /**
  * The SimObjects folders a stock package exposes, lower-cased.
  *
@@ -129,10 +140,18 @@ async function readSimObjectFolders(pkgDir) {
 /**
  * Build the record the scanner stores for one streamed package folder.
  * Shares the shape of `parsers/package.js` output where it matters.
+ *
+ * @returns {Promise<object|null>} null for a package that is not an aircraft,
+ *   or `{ skipped: true }` when it is left out despite holding an airframe
+ *   folder, so the scan can say so rather than drop it silently.
  */
 async function scanStreamedPackage(pkgDir, folderName, { source, label }) {
-  const parsed = parseStreamedName(folderName);
-  if (!parsed || parsed.isSharedAsset) return null;
+  const hasAirframe = await exposesAirframe(pkgDir);
+  const parsed = parseStreamedName(folderName, hasAirframe);
+  if (!parsed || parsed.isSharedAsset) {
+    const isTraffic = folderName.toLowerCase().includes(TRAFFIC_HINT);
+    return hasAirframe && !isTraffic ? { skipped: true, folderName } : null;
+  }
 
   return {
     simObjectFolders: await readSimObjectFolders(pkgDir),

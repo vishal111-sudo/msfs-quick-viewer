@@ -162,6 +162,12 @@ export function SettingsDrawer({ open, onClose, settings, scan, onSettings, onSo
               </dd>
               <dt>Stock aircraft named by you</dt>
               <dd>{(diag.correctedStockAircraft || []).length || 'none'}</dd>
+              <dt>Stock packages left out</dt>
+              <dd>
+                {(diag.skippedStockPackages || []).length
+                  ? `${diag.skippedStockPackages.length}, hold aircraft files but look like shared parts`
+                  : 'none'}
+              </dd>
               <dt>Uncategorised</dt>
               <dd>
                 {diag.uncategorised.length ? `${diag.uncategorised.length} listed under "Other"` : 'none'}
@@ -183,6 +189,7 @@ export function SettingsDrawer({ open, onClose, settings, scan, onSettings, onSo
             <ChipList label="Named by search (folder: match)" items={diag.searchedStockAircraft} />
             <ChipList label="Named by you (folder: name)" items={diag.correctedStockAircraft} />
             <ChipList label="Not in catalog" items={diag.unknownStockAircraft} />
+            <ChipList label="Stock packages left out" items={diag.skippedStockPackages} />
             <ChipList label="Uncategorised" items={diag.uncategorised} />
           </section>
         )}
