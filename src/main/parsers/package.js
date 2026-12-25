@@ -7,6 +7,7 @@ const { parseCfg, sectionsNamed, get } = require('./cfg');
 const { pickRegistration } = require('./registration');
 const { loadStrings, makeResolver } = require('./locpak');
 const { baseModelOf, designationOf, roleOf, icaoKeyOf, normalise, chooseGroup } = require('./variants');
+const { partKeyOf, normaliseTag } = require('./livery-tags');
 
 /** Pass-through resolver, used when a package ships no localisation table. */
 const identity = (value) => value || undefined;
@@ -167,23 +168,61 @@ async function readLiveryFolders(modelDir, resolve = identity) {
       if (!livery.isDirectory()) continue;
       const dir = path.join(creatorDir, livery.name);
       const cfg = await readCfgFile(path.join(dir, 'livery.cfg'));
-      const required = cfg ? get(cfg, 'Selection', 'required_tags') : undefined;
+      // The cfg is what makes a folder a livery. Packs keep textures several
+      // paints share in a sibling folder that has none.
+      if (!cfg) continue;
+      const required = get(cfg, 'Selection', 'required_tags');
       // Authors ship placeholder paints tagged "Disabled" that the sim never
       // offers; Fenix has four of them.
       if (String(required || '').trim().toLowerCase() === 'disabled') continue;
 
-      const name = (cfg && resolve(get(cfg, 'GENERAL', 'name'))) || livery.name;
+      const name = resolve(get(cfg, 'GENERAL', 'name')) || livery.name;
       found.push({
         name,
         title: livery.name,
         // Rarely declared in this layout; the tail number usually lives only
         // in the folder name ("Delta N324DU" for a livery named "Delta A220-300").
-        registration: pickRegistration(cfg && get(cfg, 'GENERAL', 'atc_id'), [livery.name, name]),
+        registration: pickRegistration(get(cfg, 'GENERAL', 'atc_id'), [livery.name, name]),
         creator: creator.name,
         // e.g. "A319,CFM,SL" — says which preset this paint belongs to.
         tags: required ? required.split(',').map((tag) => tag.trim()).filter(Boolean) : [],
         thumbnail: await findThumbnail(dir),
         dir,
+      });
+    }
+  }
+  return found;
+}
+
+/** The parts an `attached_objects.cfg` puts together, as part keys. */
+async function readAttachedParts(configDir) {
+  const cfg = await readCfgFile(path.join(configDir, 'attached_objects.cfg'));
+  if (!cfg) return [];
+  return sectionsNamed(cfg, /^SIM_ATTACHMENT\.\d+$/i)
+    .map((section) => partKeyOf(section.keys.get('attachment_root')))
+    .filter(Boolean);
+}
+
+/** Every part in `attachments/<creator>/<part>`: its tags and its own parts. */
+async function readParts(modelDir, modelName) {
+  const attachmentsRoot = path.join(modelDir, 'attachments');
+  const found = [];
+  for (const creator of await readDir(attachmentsRoot)) {
+    if (!creator.isDirectory()) continue;
+    for (const part of await readDir(path.join(attachmentsRoot, creator.name))) {
+      if (!part.isDirectory()) continue;
+      const dir = path.join(attachmentsRoot, creator.name, part.name);
+      const cfg = await readCfgFile(path.join(dir, 'attachment.cfg'));
+      const tags = [];
+      for (const section of cfg ? sectionsNamed(cfg, 'Tags') : []) {
+        for (const [key, value] of section.keys) {
+          if (/^tag\.\d+$/.test(key) && normaliseTag(value)) tags.push(normaliseTag(value));
+        }
+      }
+      found.push({
+        key: partKeyOf(`SimObjects/Airplanes/${modelName}/attachments/${creator.name}/${part.name}`),
+        tags,
+        uses: await readAttachedParts(path.join(dir, 'config')),
       });
     }
   }
@@ -231,6 +270,7 @@ async function readPresetVariants(modelDir, resolve = identity) {
         typeRole: ui ? ui.keys.get('ui_typerole') : undefined,
         createdBy: ui ? resolve(ui.keys.get('ui_createdby')) : undefined,
         facts,
+        parts: await readAttachedParts(path.join(dir, 'config')),
         dir,
       });
     }
@@ -489,6 +529,7 @@ async function readAirframe(modelDir, modelName, resolve = identity) {
     declared: variant.declared,
     typeRole: variant.typeRole,
     createdBy: variant.createdBy,
+    parts: variant.parts,
   }));
 
   const roleVariant = variants.find((variant) => variant.typeRole);
@@ -539,8 +580,12 @@ async function scanPackage(pkgDir, { source, label }) {
 
   const airplanesRoot = path.join(pkgDir, 'SimObjects', 'Airplanes');
   const airframes = [];
+  const parts = [];
   for (const entry of await readDir(airplanesRoot)) {
     if (!entry.isDirectory()) continue;
+    // Kept even when the folder is skipped below: a developer may ship the
+    // parts in one package and the presets that use them in another.
+    parts.push(...(await readParts(path.join(airplanesRoot, entry.name), entry.name)));
     const frame = await readAirframe(path.join(airplanesRoot, entry.name), entry.name, resolve);
     // Skip AI-traffic-only airframes and shared model/sound folders that
     // declare neither an aircraft nor a livery.
@@ -550,7 +595,7 @@ async function scanPackage(pkgDir, { source, label }) {
   }
 
   const contentType = String((manifest && manifest.content_type) || '').toUpperCase();
-  const isAircraftLike = airframes.length > 0 || contentType === 'AIRCRAFT' || contentType === 'LIVERY';
+  const isAircraftLike = airframes.length > 0 || parts.length > 0 || contentType === 'AIRCRAFT' || contentType === 'LIVERY';
   if (!isAircraftLike) return null;
 
   const packageThumbnail = await firstExisting(path.join(pkgDir, 'ContentInfo', folderName), [
@@ -577,6 +622,8 @@ async function scanPackage(pkgDir, { source, label }) {
     // the Turbo Arrow III for both the III and the IV).
     airframeCount: airframes.length,
     airframes,
+    /** Attachments in this package, whichever package's presets use them. */
+    parts,
   };
 }
 

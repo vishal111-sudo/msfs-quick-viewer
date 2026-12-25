@@ -23,6 +23,7 @@ const { engineFromCategory } = require('./stockengines');
 let stockEngines = new Map();
 const taxonomy = require('./parsers/taxonomy');
 const { chooseGroup } = require('./parsers/variants');
+const { indexParts, fitByTags } = require('./parsers/livery-tags');
 
 const CONCURRENCY = 8;
 
@@ -357,11 +358,37 @@ function notePackage(aircraft, pkg) {
 }
 
 /**
+ * Which of several aircraft a livery goes to. The parts' own tags settle it
+ * where they can be read; `guess`, worked out from names, stands otherwise.
+ *
+ * @returns {number} -1 for a livery the sim could never offer
+ */
+function placeLivery(livery, candidates, guess, partIndex) {
+  const { fits, unselectable } = fitByTags(livery.tags, candidates, partIndex);
+  if (unselectable) return -1;
+  return !fits.length || fits.includes(guess) ? guess : fits[0];
+}
+
+/** The liveries an airframe folder ships, one list per aircraft in it. */
+function placeOwnLiveries(groups, partIndex) {
+  const presets = groups.map((group) => group.variants);
+  const placed = groups.map(() => []);
+  groups.forEach((group, guess) => {
+    for (const livery of group.liveries) {
+      const index = placeLivery(livery, presets, guess, partIndex);
+      if (index !== -1) placed[index].push(livery);
+    }
+  });
+  return placed;
+}
+
+/**
  * @param {Map} byKey            aircraft accumulator
  * @param {object} pkg           scanned package
  * @param {object} pending       frame key -> liveries that still need an owner
+ * @param {object} partIndex     every installed part, from `indexParts`
  */
-function mergeUnsealed(byKey, pkg, pending) {
+function mergeUnsealed(byKey, pkg, pending, partIndex) {
   // The author said this package only adds paint, so nothing in it may claim
   // to be an aircraft in its own right.
   const liveryOnlyPackage = pkg.contentType === 'LIVERY';
@@ -386,7 +413,8 @@ function mergeUnsealed(byKey, pkg, pending) {
       continue;
     }
 
-    for (const group of groups) {
+    const paints = placeOwnLiveries(groups, partIndex);
+    for (const [position, group] of groups.entries()) {
       // Always namespace by group so an aircraft keeps the same id whether it
       // arrived alone or alongside its siblings in one package.
       const id = `sim:${frameKey}::${group.key}`;
@@ -443,7 +471,7 @@ function mergeUnsealed(byKey, pkg, pending) {
         else aircraft.exclusiveThumbnail = aircraft.exclusiveThumbnail || pkg.packageThumbnail;
       }
 
-      for (const livery of group.liveries) addLivery(aircraft, livery, pkg);
+      for (const livery of paints[position]) addLivery(aircraft, livery, pkg);
     }
   }
 }
@@ -523,7 +551,7 @@ function stockByFolder(byKey) {
   return owners;
 }
 
-function routePendingLiveries(byKey, pending) {
+function routePendingLiveries(byKey, pending, partIndex) {
   const stockOwners = stockByFolder(byKey);
   for (const [frameKey, queue] of pending) {
     let candidates = [...byKey.values()].filter((aircraft) => aircraft.frameKey === frameKey);
@@ -561,9 +589,12 @@ function routePendingLiveries(byKey, pending) {
     }
 
     const groups = candidates.map((aircraft) => ({ key: aircraft.groupKey || '' }));
+    const presets = candidates.map((aircraft) => aircraft.variants);
     for (const { livery, pkg } of queue) {
-      const index = chooseGroup(groups, { tags: livery.tags, variantModel: livery.variantModel });
-      const aircraft = candidates[index === -1 ? 0 : index];
+      const guess = Math.max(0, chooseGroup(groups, { tags: livery.tags, variantModel: livery.variantModel }));
+      const index = placeLivery(livery, presets, guess, partIndex);
+      if (index === -1) continue;
+      const aircraft = candidates[index];
       notePackage(aircraft, pkg);
       addLivery(aircraft, livery, pkg);
     }
@@ -1207,9 +1238,10 @@ async function scanAll(options = {}) {
 
   // Aircraft first, so a livery pack can be handed to the aircraft it paints.
   const pendingLiveries = new Map();
-  for (const pkg of allPackages) if (!pkg.sealed) mergeUnsealed(byKey, pkg, pendingLiveries);
+  const partIndex = indexParts(allPackages);
+  for (const pkg of allPackages) if (!pkg.sealed) mergeUnsealed(byKey, pkg, pendingLiveries, partIndex);
   for (const pkg of allPackages) if (pkg.sealed) mergeStreamed(byKey, pkg);
-  routePendingLiveries(byKey, pendingLiveries);
+  routePendingLiveries(byKey, pendingLiveries, partIndex);
   reconcileDuplicates(byKey);
 
   const aircraft = [...byKey.values()]

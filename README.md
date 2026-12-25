@@ -63,7 +63,11 @@ about 2,700 "aircraft" instead of about 170.
 ## One card per aircraft
 
 The card is the aircraft, not the package. Livery packs merge into the aircraft
-they decorate, and clicking a card lists every installed livery.
+they decorate, and clicking a card lists every installed livery. Where one
+folder holds several aircraft, the livery's `required_tags` are matched to the
+`[Tags]` on the parts each preset is built from, as the sim does. A folder with
+no `livery.cfg`, or one asking for a tag that no part carries, is shared texture
+files rather than a livery, so it is not listed.
 
 Add-ons that ship several aircraft in one folder are split by what actually
 differs:
