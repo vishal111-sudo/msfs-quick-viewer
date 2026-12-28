@@ -32,3 +32,6 @@ export function moveBetweenCards(event) {
   best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   return true;
 }
+
+/** A menu, list or dialog that Escape belongs to before the page does. */
+export const POPUP = '[role=dialog], [role=menu], [role=listbox][data-open], [data-slot=select-content][data-open]';

@@ -1,8 +1,7 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   LABEL_ZOOM,
-  clampView,
   clusterAction,
   clusterPoints,
   fitPoints,
@@ -11,8 +10,8 @@ import {
   minScale,
   pickerPlace,
   project,
-  zoomAt,
 } from '../lib/map.mjs';
+import { useMapView } from '../lib/map-view.js';
 import { FEET, TINTS } from '../lib/terrain.mjs';
 import { heightAt, onTerrain as onTerrainArrived, terrainMissing } from '../lib/terrain-tiles.js';
 import { resolvedTheme, subscribeTheme } from '../lib/ui.js';
@@ -34,6 +33,24 @@ const TERRAIN_CREDIT = [
   '© Kartverket',
   '© Environment Agency copyright and/or database right 2015. All rights reserved',
 ].join('\n');
+
+export function MapControls({ zoomBy, onWorld }) {
+  return (
+    <div className="map-controls">
+      <button type="button" aria-label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}>+</button>
+      <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)}>−</button>
+      <button type="button" aria-label="Show the whole world" onClick={onWorld}>⌂</button>
+    </div>
+  );
+}
+
+export function MapCredit({ terrain }) {
+  return (
+    <p className="map-credit" title={terrain ? TERRAIN_CREDIT : undefined}>
+      {terrain ? `${CREDIT}. Terrain: Mapzen, USGS, NOAA and others` : CREDIT}
+    </p>
+  );
+}
 
 /** What the colours mean, and the height under the pointer. */
 function TerrainKey({ ground, missing, online }) {
@@ -67,30 +84,12 @@ function TerrainKey({ ground, missing, online }) {
 /** @param {boolean} props.online false when the person has turned the network off */
 export function SceneryMap({ packages, stock = [], onOpen, terrain = false, onTerrain, online = true }) {
   const frame = useRef(null);
-  const [size, setSize] = useState(null);
-  const [view, setView] = useState(null);
+  const { size, view, setView, zoomBy, grab, move, release } = useMapView(frame, '.map-picker');
   const [picking, setPicking] = useState(null);
   const [showStock, setShowStock] = useState(false);
-  const drag = useRef(null);
   const ground = useRef(null);
   const [arrived, setArrived] = useState(0);
   useEffect(() => onTerrainArrived(() => setArrived((count) => count + 1)), []);
-
-  // Measure before painting, and follow the window. Keeping the pixel size in
-  // state rather than using a viewBox keeps markers one size at every zoom.
-  useLayoutEffect(() => {
-    const element = frame.current;
-    const measure = () => {
-      const { width, height } = element.getBoundingClientRect();
-      if (!width || !height) return;
-      setSize({ width, height });
-      setView((current) => (current ? clampView(current, width, height) : fitWorld(width, height)));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
 
   const points = useMemo(() => mapPoints(packages), [packages]);
   // Handcrafted stock airports: the sim's own detailed packages. Context, not
@@ -110,25 +109,6 @@ export function SceneryMap({ packages, stock = [], onOpen, terrain = false, onTe
 
   useEffect(() => setPicking(null), [packages, k]);
 
-  // Wheel needs a non-passive listener to stop the page scrolling underneath.
-  useEffect(() => {
-    const element = frame.current;
-    const onWheel = (event) => {
-      // A long airport list scrolls; everywhere else the wheel is zoom.
-      if (event.target.closest('.map-picker')) return;
-      event.preventDefault();
-      const box = element.getBoundingClientRect();
-      const factor = event.deltaY < 0 ? 1.25 : 1 / 1.25;
-      setView((current) => current && zoomAt(current, factor, event.clientX - box.left, event.clientY - box.top, box.width, box.height));
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, []);
-
-  function zoomBy(factor) {
-    setView((current) => zoomAt(current, factor, size.width / 2, size.height / 2, size.width, size.height));
-  }
-
   function activate(cluster) {
     const action = clusterAction(cluster, view, size.width, size.height);
     if (action === 'open') onOpen(cluster.points[0].id);
@@ -137,10 +117,7 @@ export function SceneryMap({ packages, stock = [], onOpen, terrain = false, onTe
   }
 
   const onPointerDown = (event) => {
-    if (event.target.closest('button, .map-picker')) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY };
-    setPicking(null);
+    if (grab(event)) setPicking(null);
   };
   // Written straight to the page: the pointer moves far too often to redraw for.
   function readGround(event) {
@@ -155,14 +132,7 @@ export function SceneryMap({ packages, stock = [], onOpen, terrain = false, onTe
   }
   const onPointerMove = (event) => {
     readGround(event);
-    if (!drag.current) return;
-    const dx = event.clientX - drag.current.x;
-    const dy = event.clientY - drag.current.y;
-    drag.current = { x: event.clientX, y: event.clientY };
-    setView((current) => clampView({ ...current, x: current.x + dx, y: current.y + dy }, size.width, size.height));
-  };
-  const onPointerUp = () => {
-    drag.current = null;
+    move(event);
   };
 
   const zoom = view && size ? view.k / minScale(size.width, size.height) : 1;
@@ -194,8 +164,8 @@ export function SceneryMap({ packages, stock = [], onOpen, terrain = false, onTe
       ref={frame}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerUp={release}
+      onPointerCancel={release}
     >
       {view && <BaseMap view={view} size={size} taken={taken} terrain={terrain} arrived={arrived} />}
 
@@ -278,15 +248,9 @@ export function SceneryMap({ packages, stock = [], onOpen, terrain = false, onTe
       </div>
       {terrain && view && size && <TerrainKey ground={ground} missing={terrainMissing(view, size)} online={online} />}
 
-      <div className="map-controls">
-        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}>+</button>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)}>−</button>
-        <button type="button" aria-label="Show the whole world" onClick={() => setView(fitWorld(size.width, size.height))}>⌂</button>
-      </div>
+      <MapControls zoomBy={zoomBy} onWorld={() => setView(fitWorld(size.width, size.height))} />
 
-      <p className="map-credit" title={terrain ? TERRAIN_CREDIT : undefined}>
-        {terrain ? `${CREDIT}. Terrain: Mapzen, USGS, NOAA and others` : CREDIT}
-      </p>
+      <MapCredit terrain={terrain} />
     </div>
   );
 }

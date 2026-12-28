@@ -1903,3 +1903,191 @@ button.card:hover::after {
     transform: none;
   }
 }
+
+/* ---------- fly ---------- */
+
+.fly-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  margin-bottom: 14px;
+}
+
+.fly-head h1 {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.fly-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fly {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  min-height: 0;
+}
+
+.fly-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.fly-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fly-side-head h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.fly-side-head p,
+.fly-key {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.route-list,
+.route-legs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-list,
+.route-detail {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.route-list li {
+  content-visibility: auto;
+  contain-intrinsic-height: 33px;
+}
+
+.route-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+}
+
+.route-row:hover {
+  background: var(--bg-hover);
+}
+
+.route-row.owned {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.route-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-distance {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-actions {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.route-legs li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
+
+.route-legs strong {
+  display: block;
+  font-weight: 600;
+}
+
+.route-legs span {
+  color: var(--text-secondary);
+}
+
+.route-map svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.route-map path {
+  fill: none;
+  stroke: var(--accent-primary);
+  stroke-width: 1.4;
+  opacity: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-map svg.many path {
+  stroke-width: 1;
+  opacity: 0.35;
+}
+
+.route-map svg[data-lit] path {
+  opacity: 0.18;
+}
+
+.route-map path.likely {
+  stroke-dasharray: 5 4;
+}
+
+.route-map svg path.lit {
+  stroke-width: 2.5;
+  opacity: 1;
+}
+
+/* Places you have stand out from the rest. */
+.route-map .map-marker.end:not(.owned) {
+  top: -3.5px;
+  left: -3.5px;
+  width: 7px;
+  height: 7px;
+  background: var(--text-secondary);
+}
+
+.route-map .map-marker.owned {
+  z-index: 1;
+}
+
+.route-map .map-marker.lit,
+.route-map .map-marker.origin {
+  z-index: 2;
+}
+
+.route-map .map-marker.origin {
+  top: -7px;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--text-primary);
+  cursor: default;
+}

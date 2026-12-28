@@ -12,6 +12,7 @@ import { Icon } from '@/components/ui/icon';
 export function TitleBar({ searchRef, section, ready, onSearch, clearSignal, onCommand }) {
   const [text, setText] = useState('');
   const timer = useRef(null);
+  const label = { scenery: 'Search scenery', fly: 'Search airports' }[section] || 'Search aircraft';
 
   // Debounced: filtering 200+ aircraft on every keystroke is wasted work.
   useEffect(() => {
@@ -36,8 +37,8 @@ export function TitleBar({ searchRef, section, ready, onSearch, clearSignal, onC
             type="text"
             spellCheck={false}
             autoComplete="off"
-            aria-label={section === 'scenery' ? 'Search scenery' : 'Search aircraft'}
-            placeholder={section === 'scenery' ? 'Search scenery' : 'Search aircraft'}
+            aria-label={label}
+            placeholder={label}
             value={text}
             onChange={(event) => setText(event.target.value)}
           />

@@ -17,7 +17,7 @@ import {
   visibleAircraft,
 } from '../lib/filters.mjs';
 import { continentShelves, groupFamilies, shelvesOf, sortFamilies } from '../lib/families.mjs';
-import { moveBetweenCards } from '../lib/focus.js';
+import { POPUP, moveBetweenCards } from '../lib/focus.js';
 import { plural } from '../lib/format.mjs';
 import { startLook } from '../lib/look.js';
 import { applyTheme, followSystemTheme, toast } from '../lib/ui.js';
@@ -25,6 +25,7 @@ import { applyTheme, followSystemTheme, toast } from '../lib/ui.js';
 import { AircraftPage } from './AircraftPage.jsx';
 import { CommandMenu } from './CommandMenu.jsx';
 import { FamilyCard } from './FamilyCard.jsx';
+import { FLY_HOME, FlyScreen } from './FlyScreen.jsx';
 import { GridEmpty } from './GridEmpty.jsx';
 import { Library } from './Library.jsx';
 import { NavRail } from './NavRail.jsx';
@@ -53,9 +54,6 @@ const SCENERY_VIEWS = [
   { value: 'shelves', label: 'Photos' },
 ];
 
-/** A menu, list or dialog that Escape belongs to before the page does. */
-const POPUP = '[role=dialog], [role=menu], [role=listbox][data-open], [data-slot=select-content]';
-
 export function App() {
   const [settings, setSettings] = useState(null);
   const [phase, setPhase] = useState('loading'); // loading | welcome | scanning | ready
@@ -72,6 +70,7 @@ export function App() {
   const [detailId, setDetailId] = useState(null);
   const [sceneryId, setSceneryId] = useState(null);
   const [sceneryView, setSceneryView] = useState('map');
+  const [fly, setFly] = useState(FLY_HOME);
   // A shelf opened in full with "See all", for each section.
   const [openShelves, setOpenShelves] = useState({ aircraft: null, scenery: null });
   const [commandOpen, setCommandOpen] = useState(false);
@@ -156,7 +155,7 @@ export function App() {
         aircraft: restoreFilters(loaded.lastFilters),
         scenery: restoreFilters(loaded.lastSceneryFilters),
       });
-      setSection(loaded.lastSection === 'scenery' ? 'scenery' : 'aircraft');
+      setSection(['scenery', 'fly'].includes(loaded.lastSection) ? loaded.lastSection : 'aircraft');
       setSceneryView(loaded.lastSceneryView === 'shelves' ? 'shelves' : 'map');
       if (!loaded.welcomed) setPhase('welcome');
       else rescan();
@@ -173,6 +172,7 @@ export function App() {
 
   const scenerySection = section === 'scenery';
   const settingsSection = section === 'settings';
+  const flySection = section === 'fly';
   const list = scenerySection ? 'scenery' : 'aircraft';
   const filters = filterSets[list];
   const sort = sorts[list];
@@ -217,7 +217,7 @@ export function App() {
   const detail = detailId ? aircraft.find((a) => a.id === detailId) : null;
   const detailVersions = useMemo(() => (detail ? aircraft.filter((a) => a.familyKey === detail.familyKey) : []), [detail, aircraft]);
   const sceneryDetail = sceneryId ? scenery.find((pkg) => pkg.id === sceneryId) : null;
-  const pageOpen = !settingsSection && Boolean(scenerySection ? sceneryDetail : detail);
+  const pageOpen = !settingsSection && !flySection && Boolean(scenerySection ? sceneryDetail : detail);
   const artSource = (settings && settings.artSource) || 'wikipedia';
 
   function clearEverything() {
@@ -225,6 +225,11 @@ export function App() {
     setSearch('');
     setClearSignal((n) => n + 1);
   }
+
+  const clearSearch = useCallback(() => {
+    setSearch('');
+    setClearSignal((n) => n + 1);
+  }, []);
 
   const goBack = useCallback(() => {
     const id = scenerySection ? sceneryId : detailId;
@@ -240,10 +245,18 @@ export function App() {
     // The section you are in, clicked again, is the way home from a page.
     setDetailId(null);
     setSceneryId(null);
-    if (next === section) return;
+    if (next === section) {
+      if (next === 'fly') setFly((current) => ({ ...current, trail: [], to: null }));
+      return;
+    }
     setSection(next);
     setSearch('');
     if (next !== 'settings') api.setSettings({ lastSection: next }).catch(() => {});
+  }
+
+  function showRoutes(ident) {
+    changeSection('fly');
+    setFly((current) => ({ ...current, trail: [ident], to: null }));
   }
 
   function chooseHardware(value) {
@@ -413,6 +426,20 @@ export function App() {
                 onRescan={rescan}
                 onCacheCleared={() => artStore.reset([])}
               />
+            ) : flySection ? (
+              phase === 'ready' && (
+                <FlyScreen
+                  state={fly}
+                  onState={setFly}
+                  search={search}
+                  onClearSearch={clearSearch}
+                  scan={scan}
+                  onScenery={(id) => {
+                    changeSection('scenery');
+                    setSceneryId(id);
+                  }}
+                />
+              )
             ) : (
               <Library
                 id={list}
@@ -470,7 +497,7 @@ export function App() {
               onChanged={quietRescan}
             />
           )}
-          {pageOpen && scenerySection && <SceneryPage pkg={sceneryDetail} onBack={goBack} onOpen={openScenery} />}
+          {pageOpen && scenerySection && <SceneryPage pkg={sceneryDetail} onBack={goBack} onOpen={openScenery} onRoutes={showRoutes} />}
         </div>
       </div>
 

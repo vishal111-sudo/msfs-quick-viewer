@@ -5,6 +5,7 @@ import * as React from 'react';
 const GLYPHS = {
   aircraft: '\uE709',
   map: '\uE707',
+  fly: '\uE724',
   settings: '\uE713',
   refresh: '\uE72C',
   search: '\uE721',

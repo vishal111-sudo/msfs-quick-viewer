@@ -15,6 +15,8 @@ const { enginesFor, readEngines } = require('./stockengines');
 const { resolvePackagesRoot, candidateLocations } = require('./roots');
 const { JsonStore, DEFAULT_SETTINGS } = require('./store');
 const { ArtCache } = require('./art');
+const { FlyDesk } = require('./flydesk');
+const { loadRoutes } = require('./routes');
 const { TerrainCache } = require('./terrain');
 const { listSources, DEFAULT_SOURCE } = require('./art-sources');
 
@@ -36,6 +38,7 @@ let terrain = null;
 let artCache = null;
 /** Most recent scan result, kept so IPC handlers can resolve aircraft by id. */
 let lastScan = null;
+let desk = null;
 /** Directories the image protocol is allowed to read from. */
 const allowedRoots = new Set();
 
@@ -128,6 +131,13 @@ async function decorateScan(result) {
 
   result.stats.artFromCache = cachedArt;
   return result;
+}
+
+/** Fly's answers for the library as it stands. The route data loads on first use. */
+function flyDesk() {
+  desk ||= new FlyDesk(loadRoutes());
+  desk.open(lastScan);
+  return desk;
 }
 
 function findAircraft(id) {
@@ -327,6 +337,10 @@ function registerIpc() {
     await artCache.clear();
     return true;
   });
+
+  ipcMain.handle('fly:airports', () => flyDesk().airports());
+  ipcMain.handle('fly:routes', (_event, ident) => flyDesk().routes(String(ident)));
+  ipcMain.handle('fly:routed', (_event, packageId) => flyDesk().routed(packageId));
 
   // "Off" means no network at all, so only tiles already saved are given then.
   ipcMain.handle('terrain:tile', (_event, z, x, y) => terrain.get(z, x, y, { online: settings.get('artSource') !== 'off' }));

@@ -70,7 +70,7 @@ const DEFAULT_SETTINGS = {
   lastSceneryView: 'grid',
   /** Whether the scenery map shows ground heights. */
   mapTerrain: false,
-  /** Which tab was open: 'aircraft' or 'scenery'. */
+  /** Which tab was open: 'aircraft', 'scenery' or 'fly'. */
   lastSection: 'aircraft',
   /** Hide aircraft the sim's Content Manager has disabled. */
   hideDisabled: false,

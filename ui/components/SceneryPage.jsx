@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 
 import { airportPlace, formatCoordinates, statusNote } from '../lib/format.mjs';
 import { toast } from '../lib/ui.js';
@@ -32,7 +33,17 @@ function Overlap({ title, note, items, onOpen }) {
   );
 }
 
-export function SceneryPage({ pkg, onBack, onOpen }) {
+export function SceneryPage({ pkg, onBack, onOpen, onRoutes }) {
+  // Which of its airports have airline routes to show.
+  const [routed, setRouted] = useState([]);
+  useEffect(() => {
+    let live = true;
+    setRouted([]);
+    api.flyRouted(pkg.id).then((idents) => live && setRouted(idents));
+    return () => {
+      live = false;
+    };
+  }, [pkg]);
   const located = pkg.airports.some((airport) => airport.identSource === 'location');
   const renamed = pkg.airports.some((airport) => airport.knownAs);
   const uncoded = pkg.airports.some((airport) => !airport.ident);
@@ -49,6 +60,12 @@ export function SceneryPage({ pkg, onBack, onOpen }) {
       onBack={onBack}
     >
       {note && <p className="setting-note">{note}</p>}
+
+      {routed.length === 1 && (
+        <Button id="show-routes" className="justify-self-start" onClick={() => onRoutes(routed[0])}>
+          Show routes from {routed[0]}
+        </Button>
+      )}
 
       <Overlap
         title="Possible conflicts"
@@ -101,6 +118,11 @@ export function SceneryPage({ pkg, onBack, onOpen }) {
                   )}
                   {airportPlace(airport) && <span className="airport-place">{airportPlace(airport)}</span>}
                   <span className="airport-place mono">{formatCoordinates(airport)}</span>
+                  {routed.length > 1 && routed.includes(airport.ident) && (
+                    <button type="button" className="text-action" onClick={() => onRoutes(airport.ident)}>
+                      Show routes
+                    </button>
+                  )}
                   {airport.stockTier && (
                     <span className="airport-place" data-tier={airport.stockTier}>
                       Without it: {airport.stockTier === 'handcrafted' ? 'handcrafted stock airport' : 'generated stock airport'}

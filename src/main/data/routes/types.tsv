@@ -1,0 +1,203 @@
+A19N	Airbus A320 family	narrow	136	2269
+A20N	Airbus A320 family	narrow	136	2149
+A21N	Airbus A320 family	narrow	136	3000
+A306	Airbus A300	wide	91	1668
+A30B	Airbus A300	wide	91	1668
+A310	Airbus A310	wide		
+A318	Airbus A320 family	narrow	136	2269
+A319	Airbus A320 family	narrow	136	1541
+A320	Airbus A320 family	narrow	136	1907
+A321	Airbus A320 family	narrow	136	2247
+A332	Airbus A330	wide	1055	5078
+A333	Airbus A330	wide	1132	4427
+A337	Airbus A330	wide	1132	5077
+A338	Airbus A330	wide	1132	5077
+A339	Airbus A330	wide	1132	5198
+A342	Airbus A340	wide	1132	5044
+A343	Airbus A340	wide	1132	5044
+A345	Airbus A340	wide	1132	5044
+A346	Airbus A340	wide	1132	4379
+A359	Airbus A350	wide	1132	8242
+A35K	Airbus A350	wide	1132	7214
+A388	Airbus A380	wide	1132	7610
+AJ27	Comac C909	regional		
+AT43	ATR 42 / 72	turboprop	11	321
+AT45	ATR 42 / 72	turboprop	11	321
+AT46	ATR 42 / 72	turboprop	11	321
+AT72	ATR 42 / 72	turboprop	11	541
+AT75	ATR 42 / 72	turboprop	11	541
+AT76	ATR 42 / 72	turboprop	11	541
+B190	Beechcraft 1900	turboprop	11	688
+B350	Beechcraft King Air	turboprop	11	397
+B36T	Beechcraft Bonanza	turboprop		
+B37M	Boeing 737	narrow	136	2219
+B38M	Boeing 737	narrow	129	2336
+B39M	Boeing 737	narrow	136	2413
+B3XM	Boeing 737	narrow	136	2219
+B461	BAe 146 / Avro RJ	regional		
+B462	BAe 146 / Avro RJ	regional		
+B463	BAe 146 / Avro RJ	regional		
+B58T	Beechcraft Baron	piston		
+B703	Boeing 707	narrow		
+B712	Boeing 717	narrow	87	713
+B721	Boeing 727	narrow		
+B722	Boeing 727	narrow		
+B732	Boeing 737	narrow	136	2219
+B733	Boeing 737	narrow	56	1711
+B734	Boeing 737	narrow	56	630
+B735	Boeing 737	narrow	136	2219
+B736	Boeing 737	narrow	136	2219
+B737	Boeing 737	narrow	136	1539
+B738	Boeing 737	narrow	136	2024
+B739	Boeing 737	narrow	136	2192
+B741	Boeing 747	wide	293	6755
+B742	Boeing 747	wide	293	6755
+B743	Boeing 747	wide	293	6755
+B744	Boeing 747	wide	293	6952
+B748	Boeing 747	wide	293	6216
+B74D	Boeing 747	wide	293	6755
+B74R	Boeing 747	wide	293	6755
+B74S	Boeing 747	wide	293	6755
+B752	Boeing 757	narrow	117	3021
+B753	Boeing 757	narrow	136	2221
+B762	Boeing 767	wide	112	7552
+B763	Boeing 767	wide	166	4076
+B764	Boeing 767	wide	660	4307
+B772	Boeing 777	wide	772	6784
+B773	Boeing 777	wide	813	6816
+B778	Boeing 777	wide	813	6816
+B779	Boeing 777	wide	813	6816
+B77L	Boeing 777	wide	748	6738
+B77W	Boeing 777	wide	1132	6985
+B788	Boeing 787	wide	880	6584
+B789	Boeing 787	wide	1132	7446
+B78X	Boeing 787	wide	1132	5479
+BCS1	Airbus A220	narrow	136	1476
+BCS3	Airbus A220	narrow	136	1985
+BE10	Beechcraft King Air	turboprop	11	397
+BE18	Beechcraft Model 18	piston		
+BE20	Beechcraft King Air	turboprop	4	295
+BE30	Beechcraft King Air	turboprop	11	397
+BE33	Beechcraft Bonanza	piston		
+BE35	Beechcraft Bonanza	piston		
+BE36	Beechcraft Bonanza	piston		
+BE55	Beechcraft Baron	piston		
+BE58	Beechcraft Baron	piston		
+BE9L	Beechcraft King Air	turboprop	11	397
+BE9T	Beechcraft King Air	turboprop	11	397
+BLCF	Boeing 747	wide	293	6755
+BN2P	Britten-Norman Islander	piston	7	46
+C130	Lockheed C-130 Hercules	turboprop		
+C150	Cessna 152	piston		
+C152	Cessna 152	piston		
+C172	Cessna 172	piston	5	83
+C182	Cessna 182	piston		
+C206	Cessna 206	piston	5	102
+C208	Cessna Caravan	turboprop	10	253
+C25A	Cessna CitationJet	narrow		
+C25B	Cessna CitationJet	narrow		
+C25C	Cessna CitationJet	narrow		
+C25M	Cessna CitationJet	narrow		
+C30J	Lockheed C-130 Hercules	turboprop		
+C402	Cessna 402	piston	7	213
+C408	Cessna SkyCourier	turboprop	11	233
+C525	Cessna CitationJet	narrow		
+C700	Cessna Citation Longitude	narrow		
+C72R	Cessna 172	piston	5	83
+C750	Cessna Citation X	narrow		
+C82R	Cessna 182	piston		
+C82S	Cessna 182	piston		
+C82T	Cessna 182	piston		
+C919	Comac C919	narrow		
+CRJ1	Bombardier CRJ	regional	66	896
+CRJ2	Bombardier CRJ	regional	58	554
+CRJ7	Bombardier CRJ	regional	73	879
+CRJ9	Bombardier CRJ	regional	81	946
+CRJX	Bombardier CRJ	regional	66	896
+DA40	Diamond DA40	piston		
+DC10	McDonnell Douglas DC-10	wide		
+DC85	McDonnell Douglas DC-8	narrow		
+DC86	McDonnell Douglas DC-8	narrow		
+DC87	McDonnell Douglas DC-8	narrow		
+DC91	McDonnell Douglas DC-9	narrow		
+DC92	McDonnell Douglas DC-9	narrow		
+DC93	McDonnell Douglas DC-9	narrow		
+DC94	McDonnell Douglas DC-9	narrow		
+DC95	McDonnell Douglas DC-9	narrow		
+DH8A	De Havilland Canada Dash 8	turboprop	11	667
+DH8B	De Havilland Canada Dash 8	turboprop	11	570
+DH8C	De Havilland Canada Dash 8	turboprop	11	570
+DH8D	De Havilland Canada Dash 8	turboprop	11	570
+DHC2	De Havilland Canada Beaver	piston	5	87
+DHC3	De Havilland Canada Otter	piston	4	107
+DHC6	De Havilland Canada Twin Otter	turboprop	11	105
+E135	Embraer ERJ	regional	83	481
+E145	Embraer ERJ	regional	72	664
+E170	Embraer E-Jet	regional	83	753
+E190	Embraer E-Jet	regional	83	1549
+E195	Embraer E-Jet	regional	83	1133
+E200	Extra 300	piston		
+E290	Embraer E-Jet	regional	83	1133
+E295	Embraer E-Jet	regional	83	1963
+E300	Extra 300	piston		
+E75L	Embraer E-Jet	regional	83	1091
+E75S	Embraer E-Jet	regional	83	1091
+F100	Fokker 70 / 100	regional		
+F18	F/A-18 Hornet	narrow		
+F18H	F/A-18 Hornet	narrow		
+F18S	F/A-18 Hornet	narrow		
+F70	Fokker 70 / 100	regional		
+HCAT	Grumman F6F Hellcat	piston		
+J3	Piper Cub	piston		
+JS31	BAe Jetstream	turboprop		
+JS32	BAe Jetstream	turboprop		
+JS41	BAe Jetstream	turboprop		
+KODI	Daher Kodiak	turboprop		
+L39	Aero L-39 Albatros	narrow		
+LJ35	Learjet 35 / 45 / 60	narrow		
+LJ45	Learjet 35 / 45 / 60	narrow		
+LJ60	Learjet 35 / 45 / 60	narrow		
+M20P	Mooney M20	piston		
+M20T	Mooney M20	piston		
+MD11	McDonnell Douglas MD-11	wide	279	3744
+MD81	McDonnell Douglas MD-80 / MD-90	narrow	62	477
+MD82	McDonnell Douglas MD-80 / MD-90	narrow	62	477
+MD83	McDonnell Douglas MD-80 / MD-90	narrow	62	477
+MD87	McDonnell Douglas MD-80 / MD-90	narrow	62	477
+MD88	McDonnell Douglas MD-80 / MD-90	narrow	62	477
+MD90	McDonnell Douglas MD-80 / MD-90	narrow	62	477
+P28A	Piper PA-28	piston		
+P28B	Piper PA-28	piston		
+P28R	Piper PA-28	piston		
+P28S	Piper PA-28	piston		
+P28T	Piper PA-28	piston		
+P28U	Piper PA-28	piston		
+P32R	Piper PA-32	piston	7	64
+P32T	Piper PA-32	piston	7	64
+P46T	Piper PA-46	turboprop		
+P51	North American P-51 Mustang	piston		
+PA11	Piper Cub	piston		
+PA18	Piper Cub	piston		
+PA24	Piper PA-24 Comanche	piston		
+PA31	Piper PA-31 Navajo	piston	7	143
+PA32	Piper PA-32	piston	7	64
+PA46	Piper PA-46	piston		
+PC12	Pilatus PC-12	turboprop	11	276
+PC6P	Pilatus PC-6	piston		
+PC6T	Pilatus PC-6	turboprop		
+PTS1	Pitts Special	piston		
+PTS2	Pitts Special	piston		
+PTSS	Pitts Special	piston		
+RJ1H	BAe 146 / Avro RJ	regional		
+RJ70	BAe 146 / Avro RJ	regional		
+RJ85	BAe 146 / Avro RJ	regional		
+S22T	Cirrus SR20 / SR22	piston		
+SF34	Saab 340	turboprop	11	227
+SPIT	Supermarine Spitfire	piston		
+SR20	Cirrus SR20 / SR22	piston		
+SR22	Cirrus SR20 / SR22	piston		
+SU95	Sukhoi Superjet	regional		
+T6	North American T-6 Texan	piston		
+TBM7	Daher TBM	turboprop		
+TBM8	Daher TBM	turboprop		
+TBM9	Daher TBM	turboprop		

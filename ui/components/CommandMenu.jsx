@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutGridIcon, MapIcon, MoonIcon, PlaneIcon, RefreshCwIcon, SettingsIcon, SunIcon, TowerControlIcon } from 'lucide-react';
+import { LayoutGridIcon, MapIcon, MoonIcon, PlaneIcon, RefreshCwIcon, RouteIcon, SettingsIcon, SunIcon, TowerControlIcon } from 'lucide-react';
 
 import {
   Command,
@@ -64,6 +64,12 @@ export function CommandMenu({
               <CommandItem value="action show scenery" onSelect={run(() => onSection('scenery'))}>
                 <TowerControlIcon />
                 Show scenery
+              </CommandItem>
+            )}
+            {section !== 'fly' && (
+              <CommandItem value="action fly flights routes" onSelect={run(() => onSection('fly'))}>
+                <RouteIcon />
+                Show routes
               </CommandItem>
             )}
             {!(section === 'scenery' && sceneryView === 'map') && (

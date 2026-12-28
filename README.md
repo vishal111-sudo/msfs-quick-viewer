@@ -2,7 +2,8 @@
 
 A portable Windows app that shows every aircraft installed in Microsoft Flight
 Simulator 2024 as photos on shelves, one shelf per category, with every version
-of an aircraft on one card and its liveries a click away.
+of an aircraft on one card and its liveries a click away. **Fly** maps the
+real airline routes from any airport you have.
 
 ![Aircraft on shelves](docs/screenshot-library.png)
 
@@ -206,6 +207,48 @@ download.
 Stock scenery packages other than airports are not listed, and landmark or
 city packs have no location because they contain no airport record.
 
+## Fly
+
+Pick one of your airports and see everywhere airlines fly from it. Yours means
+add-on scenery and the sim's handcrafted airports, unless switched off. A
+scenery page has the same thing under **Show routes**.
+
+![Every route from Denver](docs/screenshot-fly.png)
+
+Then narrow it:
+
+* **Type:** wide-body, narrow-body, regional jet, turboprop or piston.
+* **Aircraft:** 737, 777, 787 and so on, whether or not you have one.
+* **Airline**, on top of either.
+* **Only airports I have.** Without it, every destination shows and yours stand
+  out.
+
+Each menu offers only what still leads somewhere. Click a destination for the
+airlines, their aircraft and the distance, and **Routes from here** to carry on
+from there. Short hops by small airliners are in there too.
+
+![One route](docs/screenshot-flight.png)
+
+Once you choose a type or an aircraft, a solid line means US government records
+list it on that route. A dashed line means likely: the airline flies the route,
+has that aircraft, and the distance is usual for it. Outside the US there is no
+public record of which aircraft flies what, so most lines there are dashed.
+
+Everything is bundled, so Fly works offline and asks no one anything. Routes and
+airline fleets come from
+[Virtual Radar Server's standing data](https://github.com/vradarserver/standing-data)
+(CC0), kept by volunteers, so some are out of date. Which types fly to, from and
+within the US comes from the US Department of Transportation's T-100 records
+(public domain), which are also used to drop US routes no longer flown. The
+routes are as fresh as the release. To rebuild them:
+
+```
+node scripts/fetch-routes.js <folder>
+node scripts/build-routes.js <folder>
+```
+
+It is for ideas, not flight planning: there are no schedules or flight plans.
+
 ## Look
 
 It is built to look like a Windows 11 app: its own title bar with the search in
@@ -344,6 +387,7 @@ node scripts/probe-scan.js                # full scan: counts, categories, devel
 node scripts/probe.js <packageName>       # detail for one package
 npx electron scripts/smoke.js             # boot, screenshot, report console errors
 npx electron scripts/ui-checks.js         # shelves, search, keyboard, map layer, naming and controls by hand
+npx electron scripts/fly-checks.js        # Fly: from an airport, narrowed, onward and back
 npx electron scripts/probe-first-run.js   # a new user's first launch, on a timeline
 npx electron scripts/inspect.js           # contrast in both themes, fails below WCAG AA
 npx electron scripts/screenshots.js       # regenerate the README screenshots
@@ -373,10 +417,15 @@ src/main/
                         registration
   airports.js           airport lookup by position and by code
   data/airports.tsv     the world's airports (generated)
+  fly.js                the routes from an airport, and which aircraft fly them
+  flydesk.js            Fly's answers for the library as scanned
+  routes.js             reads the bundled routes
+  data/routes/          airline routes and fleets (generated)
   data/aircraft-catalog.js
 ui/
   components/           App, TitleBar, NavRail, Library, Shelf, FamilyCard,
-                        AircraftPage, SceneryPage, SettingsPage, ...
+                        AircraftPage, SceneryPage, FlyScreen, RouteMap, ...
+  lib/routes.mjs        Fly's filters and the line a route takes (tested)
   lib/families.mjs      family cards and shelves (tested)
   lib/accent.mjs        the Windows accent, kept readable (tested)
   lib/filters.mjs       filtering, facet counts, sorting (tested)
@@ -390,7 +439,7 @@ ui/
   theme.css             the look: colour, type, radius
   app.css               layout
 src/renderer/           built from ui/ (generated)
-test/                   scanner, scenery, map and UI-logic tests
+test/                   scanner, scenery, map, route and UI-logic tests
 ```
 
 The renderer runs with `contextIsolation` on, `nodeIntegration` off, and a CSP

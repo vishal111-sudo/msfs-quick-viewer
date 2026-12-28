@@ -74,6 +74,20 @@ app
     await sleep(5000);
     await capture('screenshot-terrain.png');
     await js(`document.getElementById('toggle-terrain').click(); true`);
+
+    // Fly: a busy airport, then one aircraft from it.
+    await js(`document.getElementById('nav-fly').click(); true`);
+    await sleep(1500);
+    await js(`(document.querySelector('#fly-airports [data-ident="KDEN"]') || document.querySelector('#fly-airports button')).click(); true`);
+    await sleep(2000);
+    await capture('screenshot-fly.png');
+    await js(`document.getElementById('fly-family').click(); true`);
+    await sleep(600);
+    await js(`[...document.querySelectorAll('[data-slot=select-content][data-open] [role=option]')].find((node) => node.textContent.trim() === 'Boeing 787').click(); true`);
+    await sleep(800);
+    await js(`document.querySelector('#route-list button').click(); true`);
+    await sleep(1200);
+    await capture('screenshot-flight.png');
     await js(`document.getElementById('nav-aircraft').click(); true`);
 
     await js(`document.documentElement.dataset.theme = 'light'; true`);

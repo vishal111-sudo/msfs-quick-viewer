@@ -45,6 +45,11 @@ contextBridge.exposeInMainWorld('api', {
   /** Yoke or stick, set by hand; null clears it. */
   setControl: (aircraftId, kind) => ipcRenderer.invoke('controls:set', aircraftId, kind),
 
+  /** Fly: your airports with airline routes, the routes from one, and which of a package's airports have any. */
+  flyAirports: () => ipcRenderer.invoke('fly:airports'),
+  flyRoutes: (ident) => ipcRenderer.invoke('fly:routes', ident),
+  flyRouted: (packageId) => ipcRenderer.invoke('fly:routed', packageId),
+
   /** One square of ground heights as PNG bytes, or null. */
   terrainTile: (z, x, y) => ipcRenderer.invoke('terrain:tile', z, x, y),
   terrainCacheInfo: () => ipcRenderer.invoke('terrain:cacheInfo'),
