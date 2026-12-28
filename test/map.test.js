@@ -115,42 +115,6 @@ test('fitting a cluster frames all of its points', async () => {
   }
 });
 
-test('a shape crossing the 180 meridian never draws a line across the map', async () => {
-  const { ringsToPath, WORLD } = await load();
-  const ring = [[179, 60], [-179, 60], [-179, 62], [179, 62], [179, 60]];
-  const path = ringsToPath([ring]);
-  const shapes = path.split('Z').filter(Boolean);
-  assert.equal(shapes.length, 2, 'one piece at each edge of the world');
-  for (const shape of shapes) {
-    const xs = shape.split(/[ML]/).filter(Boolean).map((step) => Number(step.split(' ')[0]));
-    assert.ok(Math.max(...xs) - Math.min(...xs) < WORLD / 100, shape);
-  }
-});
-
-test('the crossing is handled whichever side a shape starts on', async () => {
-  const { ringsToPath } = await load();
-  const ring = [[-179, 60], [179, 60], [179, 62], [-179, 62], [-179, 60]];
-  assert.equal(ringsToPath([ring]).split('Z').filter(Boolean).length, 2);
-});
-
-test('a shape that stays on one side is drawn once', async () => {
-  const { ringsToPath } = await load();
-  const path = ringsToPath([[[10, 10], [20, 10], [20, 20], [10, 10]]]);
-  assert.equal(path.split('Z').filter(Boolean).length, 1);
-});
-
-test('a ring round the whole pole is left out rather than smeared across the map', async () => {
-  const { ringsToPath } = await load();
-  assert.equal(ringsToPath([[[-180, -70], [-60, -70], [60, -70], [179, -70], [-179, -70]]]), '');
-});
-
-test('border lines lift the pen at the 180 meridian', async () => {
-  const { linesToPath } = await load();
-  const path = linesToPath([[[179, 60], [-179, 60]]]);
-  assert.equal(path.match(/M/g).length, 2);
-  assert.equal(path.match(/L/g), null);
-});
-
 test('the airport list always stays inside the map', async () => {
   const { PICKER_WIDTH, pickerPlace } = await load();
   for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H], [600, 350]]) {

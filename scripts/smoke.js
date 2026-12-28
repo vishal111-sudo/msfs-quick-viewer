@@ -10,15 +10,12 @@ const fsp = require('node:fs/promises');
 const { app, BrowserWindow } = require('electron');
 
 const { useProfileCopy } = require('./profile');
+const { libraryReady } = require('./ready');
 const { redactForScreenshot } = require('./redact');
 
-// In-page function that closes a side panel through its own close button, so
-// the run exercises the real close path. A panel is in the DOM only while open.
-const CLOSE_DRAWER = `((id) => {
-  const drawer = document.getElementById(id);
-  const close = drawer && drawer.querySelector('.side-close');
-  if (close) close.click();
-})`;
+// Mica is drawn by Windows, not the page, so a capture would show nothing
+// behind it. This gives the page its solid ground instead.
+const SOLID = "document.documentElement.dataset.mica = 'off'; true";
 
 // Wait for a paint, but not forever: Chromium pauses requestAnimationFrame for
 // a window behind others, and an unbounded wait here hung whole runs.
@@ -73,53 +70,24 @@ app.whenReady().then(async () => {
     true
   `);
 
-  // A profile that has never seen the welcome screen stops there. Get past it
-  // the way a user would, keeping whatever photo source is already chosen.
-  for (let i = 0; i < 40; i += 1) {
-    const welcome = await win.webContents
-      .executeJavaScript(`(() => {
-        // The welcome and splash screens are only in the page while showing.
-        const button = document.querySelector('#welcome .welcome-start');
-        if (!button) {
-          // Before the page has mounted neither screen exists; that is not "past it".
-          const mounted = document.getElementById('splash') || document.querySelector('.card');
-          return mounted && !document.getElementById('welcome') ? 'none' : 'loading';
-        }
-        if (button.disabled) return 'loading';
-        button.click();
-        return 'clicked';
-      })()`)
-      .catch(() => 'loading');
-    if (welcome === 'clicked') console.log('SMOKE welcome: dismissed');
-    if (welcome !== 'loading') break;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-
-  // Poll the page until the splash is gone or we run out of patience.
-  const deadline = Date.now() + 60000;
-  let summary = null;
-  for (;;) {
-    await new Promise((resolve) => setTimeout(resolve, 700));
-    summary = await win.webContents
-      .executeJavaScript(
-        `(() => ({
-           splash: !document.getElementById('splash') && !document.getElementById('welcome'),
-           count: document.getElementById('result-count').textContent,
-           cards: document.querySelectorAll('.card').length,
-           withImg: document.querySelectorAll('.card-art img').length,
-           facets: document.querySelectorAll('.facet').length,
-           firstCards: [...document.querySelectorAll('.card-title')].slice(0, 6).map(n => n.textContent),
-        }))()`,
-      )
-      .catch((err) => ({ error: err.message }));
-    if (summary && (summary.splash || summary.error)) break;
-    if (Date.now() > deadline) break;
-  }
+  if (!(await libraryReady(win))) problems.push('the library did not load');
+  const summary = await win.webContents
+    .executeJavaScript(
+      `(() => ({
+         count: document.getElementById('result-count').textContent,
+         cards: document.querySelectorAll('.card').length,
+         withImg: document.querySelectorAll('.card img').length,
+         shelves: document.querySelectorAll('.shelf').length,
+         firstCards: [...document.querySelectorAll('.card-title')].slice(0, 6).map(n => n.textContent),
+      }))()`,
+    )
+    .catch((err) => ({ error: err.message }));
 
   console.log('SMOKE summary:', JSON.stringify(summary, null, 2));
 
   // Let the lazy artwork requests for the first screenful land.
-  await new Promise((resolve) => setTimeout(resolve, 25000));
+  await win.webContents.executeJavaScript(SOLID);
+  await new Promise((resolve) => setTimeout(resolve, 8000));
   const redacted = await redactForScreenshot(win);
   console.log('SMOKE redacted', redacted.length, 'text nodes:', JSON.stringify(redacted));
   const shot = await win.webContents.capturePage();
@@ -138,47 +106,35 @@ app.whenReady().then(async () => {
   })()`);
   console.log('SMOKE art progress:', JSON.stringify(progress));
 
-  // Open the detail drawer for the aircraft with the most liveries, so the
-  // screenshot exercises the metadata table and the livery gallery too.
-  // Read the count off the badge rather than matching literal totals: the old
-  // version looked for "55 liveries" from one particular library, which no
-  // card has ever said (the badge reads "55 liv"), so it always fell through
-  // to an arbitrary card.
+  // Open the family with the most versions, so the screenshot exercises the
+  // versions row and the livery row too.
   const opened = await win.webContents.executeJavaScript(`(() => {
     const cards = [...document.querySelectorAll('.card')];
-    const liveryCount = (card) => {
-      const badge = [...card.querySelectorAll('.badge')]
-        .map((node) => /^(\\d+) liv$/.exec(node.textContent.trim()))
-        .find(Boolean);
-      return badge ? Number(badge[1]) : 0;
-    };
-    const target = cards.reduce(
-      (best, card) => (liveryCount(card) > liveryCount(best) ? card : best),
-      cards[0],
-    );
+    const versions = (card) => parseInt((card.querySelector('.card-badge') || {}).textContent, 10) || 1;
+    const target = cards.reduce((best, card) => (versions(card) > versions(best) ? card : best), cards[0]);
     if (!target) return null;
     target.scrollIntoView();
     target.click();
-    return target.querySelector('.card-title').textContent + ' (' + liveryCount(target) + ' liveries)';
+    return target.querySelector('.card-title').textContent + ' (' + versions(target) + ' versions)';
   })()`);
   // capturePage can hand back the previous composited frame, so wait for the
-  // drawer to be painted rather than merely present in the DOM.
+  // page to be painted rather than merely present in the DOM.
   await win.webContents.executeJavaScript(NEXT_PAINT);
-  await new Promise((resolve) => setTimeout(resolve, 3500));
+  await new Promise((resolve) => setTimeout(resolve, 2000));
   await redactForScreenshot(win);
   const detailShot = await win.webContents.capturePage();
   const detailOut = OUT.replace(/.png$/, '-detail.png');
   await fsp.writeFile(detailOut, detailShot.toPNG());
-  const drawerOpen = await win.webContents.executeJavaScript("!!document.getElementById('detail')");
-  console.log('SMOKE detail drawer:', opened, '| open:', drawerOpen, '->', detailOut);
-  if (!drawerOpen) problems.push('detail drawer did not open');
+  const pageOpen = await win.webContents.executeJavaScript("!!document.getElementById('detail')");
+  console.log('SMOKE aircraft page:', opened, '| open:', pageOpen, '->', detailOut);
+  if (!pageOpen) problems.push('aircraft page did not open');
 
-  // Settings builds asynchronously now (it asks main for the photo sources),
-  // so prove it actually renders.
-  await win.webContents.executeJavaScript(`${CLOSE_DRAWER}('detail'); true`);
+  // Escape goes back to the library.
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await new Promise((resolve) => setTimeout(resolve, 900));
   const detailClosed = await win.webContents.executeJavaScript("!document.getElementById('detail')");
-  if (!detailClosed) problems.push('detail drawer did not close');
+  if (!detailClosed) problems.push('aircraft page did not close');
 
   // Ctrl+K: the jump menu lists every aircraft and finds one by typing.
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] });
@@ -194,38 +150,39 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await new Promise((resolve) => setTimeout(resolve, 500));
 
+  // Settings asks main for the photo sources, so prove it actually renders.
   await win.webContents.executeJavaScript("document.getElementById('open-settings').click(); true");
   await new Promise((resolve) => setTimeout(resolve, 1500));
   // The theme select lists its options only while open.
   await win.webContents.executeJavaScript("document.getElementById('setting-theme').click(); true");
   await new Promise((resolve) => setTimeout(resolve, 500));
   const settingsState = await win.webContents.executeJavaScript(`(() => {
-    const drawer = document.getElementById('settings');
+    const page = document.getElementById('settings');
     return {
-      open: Boolean(drawer),
+      open: Boolean(page),
       sources: [...document.querySelectorAll('[data-slot="select-item"]')].map((o) => o.textContent.trim()),
-      chosen: drawer ? drawer.querySelector('#setting-theme').textContent.trim() : null,
-      sections: drawer ? drawer.querySelectorAll('.section').length : 0,
+      chosen: page ? page.querySelector('#setting-theme').textContent.trim() : null,
+      sections: page ? page.querySelectorAll('.section').length : 0,
     };
   })()`);
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await new Promise((resolve) => setTimeout(resolve, 400));
   console.log('SMOKE settings:', JSON.stringify(settingsState));
-  if (!settingsState.open || settingsState.sources.length < 3) problems.push('settings drawer incomplete');
+  if (!settingsState.open || settingsState.sources.length < 3) problems.push('settings page incomplete');
 
   await redactForScreenshot(win);
   const settingsShot = await win.webContents.capturePage();
   await fsp.writeFile(OUT.replace(/.png$/, '-settings.png'), settingsShot.toPNG());
 
   const after = await win.webContents
-    .executeJavaScript(`document.querySelectorAll('.card-art img').length`)
+    .executeJavaScript(`document.querySelectorAll('.card img').length`)
     .catch(() => -1);
   console.log('SMOKE cards with artwork after wait:', after);
 
   // Light theme gets its own capture: a dark-only palette hides plenty.
   await win.webContents.executeJavaScript(
-    `${CLOSE_DRAWER}('settings'); document.documentElement.dataset.theme = 'light'; true`,
+    "document.getElementById('nav-aircraft').click(); document.documentElement.dataset.theme = 'light'; true",
   );
   await win.webContents.executeJavaScript(NEXT_PAINT);
   await new Promise((resolve) => setTimeout(resolve, 1200));

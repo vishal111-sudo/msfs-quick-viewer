@@ -8,6 +8,14 @@ contextBridge.exposeInMainWorld('api', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
 
+  /** Whether Mica is behind the window, and the Windows accent colour. */
+  windowLook: () => ipcRenderer.invoke('window:look'),
+  onAccentChanged: (handler) => {
+    const listener = (_event, accent) => handler(accent);
+    ipcRenderer.on('window:accent', listener);
+    return () => ipcRenderer.removeListener('window:accent', listener);
+  },
+
   scan: () => ipcRenderer.invoke('scan:run'),
   onScanProgress: (handler) => {
     const listener = (_event, progress) => handler(progress);
@@ -36,6 +44,11 @@ contextBridge.exposeInMainWorld('api', {
 
   /** Yoke or stick, set by hand; null clears it. */
   setControl: (aircraftId, kind) => ipcRenderer.invoke('controls:set', aircraftId, kind),
+
+  /** One square of ground heights as PNG bytes, or null. */
+  terrainTile: (z, x, y) => ipcRenderer.invoke('terrain:tile', z, x, y),
+  terrainCacheInfo: () => ipcRenderer.invoke('terrain:cacheInfo'),
+  clearTerrainCache: () => ipcRenderer.invoke('terrain:clearCache'),
 
   openPath: (target) => ipcRenderer.invoke('shell:openPath', target),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),

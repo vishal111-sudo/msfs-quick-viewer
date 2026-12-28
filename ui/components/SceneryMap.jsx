@@ -1,6 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { mesh, feature } from 'topojson-client';
-import atlas from 'world-atlas/countries-50m.json';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   LABEL_ZOOM,
@@ -10,32 +8,73 @@ import {
   fitPoints,
   fitWorld,
   mapPoints,
-  linesToPath,
   minScale,
   pickerPlace,
   project,
-  ringsToPath,
   zoomAt,
 } from '../lib/map.mjs';
-
-// Natural Earth, public domain, bundled so the map works with no connection.
-// Built once: the geography never changes, only the view of it.
-const LAND_PATH = ringsToPath(
-  feature(atlas, atlas.objects.land).features.flatMap(({ geometry }) =>
-    geometry.type === 'Polygon' ? geometry.coordinates : geometry.coordinates.flat(),
-  ),
-);
-const BORDER_PATH = linesToPath(mesh(atlas, atlas.objects.countries, (a, b) => a !== b).coordinates);
+import { FEET, TINTS } from '../lib/terrain.mjs';
+import { heightAt, onTerrain as onTerrainArrived, terrainMissing } from '../lib/terrain-tiles.js';
+import { resolvedTheme, subscribeTheme } from '../lib/ui.js';
+import { BaseMap, isLand } from './BaseMap.jsx';
 
 const ZOOM_STEP = 1.6;
+const CREDIT = 'Base map: Natural Earth';
+// The licences of the height data ask for these words.
+const TERRAIN_CREDIT = [
+  'Terrain Tiles by Mapzen, hosted by AWS Open Data. Data from:',
+  'U.S. Geological Survey (3DEP, SRTM, GMTED2010) and NOAA (ETOPO1)',
+  'ArcticDEM, created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736',
+  '© Commonwealth of Australia (Geoscience Australia) 2017',
+  '© offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich',
+  'Contains information licensed under the Open Government Licence – Canada',
+  'Produced using Copernicus data and information funded by the European Union - EU-DEM layers',
+  'INEGI, Continental relief, 2016',
+  'Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved)',
+  '© Kartverket',
+  '© Environment Agency copyright and/or database right 2015. All rights reserved',
+].join('\n');
 
-export function SceneryMap({ packages, stock = [], onOpen }) {
+/** What the colours mean, and the height under the pointer. */
+function TerrainKey({ ground, missing, online }) {
+  const theme = useSyncExternalStore(subscribeTheme, resolvedTheme);
+  return (
+    <div className="map-terrain-key" id="terrain-key">
+      {missing ? (
+        <p>
+          {online
+            ? 'Terrain could not be loaded. Check your connection, then move the map to try again.'
+            : 'No terrain saved for this area. The network is off: change the photo source in Settings to load it.'}
+        </p>
+      ) : (
+        <>
+          <ul aria-label="Height above sea level, in feet">
+            {TINTS.map((stop, index) => (
+              <li key={stop.feet}>
+                <span style={{ background: `rgb(${stop[theme].join(',')})` }} />
+                {stop.feet.toLocaleString('en-US')}
+                {index === TINTS.length - 1 ? '+ ft' : ''}
+              </li>
+            ))}
+          </ul>
+          <p ref={ground} id="ground-height">Point at the map for the height</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** @param {boolean} props.online false when the person has turned the network off */
+export function SceneryMap({ packages, stock = [], onOpen, terrain = false, onTerrain, online = true }) {
   const frame = useRef(null);
   const [size, setSize] = useState(null);
   const [view, setView] = useState(null);
   const [picking, setPicking] = useState(null);
   const [showStock, setShowStock] = useState(false);
   const drag = useRef(null);
+  const ground = useRef(null);
+  const [arrived, setArrived] = useState(0);
+  useEffect(() => onTerrainArrived(() => setArrived((count) => count + 1)), []);
 
   // Measure before painting, and follow the window. Keeping the pixel size in
   // state rather than using a viewBox keeps markers one size at every zoom.
@@ -103,7 +142,19 @@ export function SceneryMap({ packages, stock = [], onOpen }) {
     drag.current = { x: event.clientX, y: event.clientY };
     setPicking(null);
   };
+  // Written straight to the page: the pointer moves far too often to redraw for.
+  function readGround(event) {
+    if (!terrain || !ground.current || !view) return;
+    const box = frame.current.getBoundingClientRect();
+    const [wx, wy] = [(event.clientX - box.left - view.x) / view.k, (event.clientY - box.top - view.y) / view.k];
+    const metres = heightAt(wx, wy, view.k);
+    let text = 'Loading…';
+    if (!isLand(wx, wy)) text = 'Water';
+    else if (metres !== null) text = `Ground here: ${(Math.round((metres * FEET) / 10) * 10).toLocaleString('en-US')} ft`;
+    ground.current.textContent = text;
+  }
   const onPointerMove = (event) => {
+    readGround(event);
     if (!drag.current) return;
     const dx = event.clientX - drag.current.x;
     const dy = event.clientY - drag.current.y;
@@ -117,6 +168,23 @@ export function SceneryMap({ packages, stock = [], onOpen }) {
   const zoom = view && size ? view.k / minScale(size.width, size.height) : 1;
   const place = (cluster) => (view ? [cluster.wx * view.k + view.x, cluster.wy * view.k + view.y] : [0, 0]);
   const pickerAt = picking ? pickerPlace(...place(picking), picking.points.length, size.width, size.height) : null;
+  // Where names must not go: under a marker or its code, or a button.
+  const taken = useMemo(() => {
+    if (!view || !size) return [];
+    const buttons = [
+      [0, 0, 340, 46],
+      ...(terrain ? [[0, size.height - 76, 420, size.height]] : []),
+      [size.width - 46, 0, size.width, 120],
+      [size.width - 130, size.height - 24, size.width, size.height],
+    ];
+    const markers = clusters.map(({ wx, wy, points: held }) => {
+      const [x, y] = [wx * view.k + view.x, wy * view.k + view.y];
+      const reach = held.length > 1 ? 13 : 5;
+      const code = held.length === 1 && zoom >= LABEL_ZOOM && held[0].ident ? 40 : 0;
+      return [x - reach, y - reach, x + reach + code, y + reach];
+    });
+    return [...buttons, ...markers];
+  }, [clusters, view, size, zoom, terrain]);
   const onScreen = ([x, y]) => size && x > -60 && y > -30 && x < size.width + 60 && y < size.height + 30;
 
   return (
@@ -129,14 +197,7 @@ export function SceneryMap({ packages, stock = [], onOpen }) {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      {view && (
-        <svg className="map-land" aria-hidden="true" width="100%" height="100%">
-          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-            <path className="map-fill" d={LAND_PATH} />
-            <path className="map-border" d={BORDER_PATH} />
-          </g>
-        </svg>
-      )}
+      {view && <BaseMap view={view} size={size} taken={taken} terrain={terrain} arrived={arrived} />}
 
       {view &&
         showStock &&
@@ -193,8 +254,17 @@ export function SceneryMap({ packages, stock = [], onOpen }) {
         </div>
       )}
 
-      {stockPoints.length > 0 && (
-        <div className="map-layers">
+      <div className="map-layers">
+        <button
+          type="button"
+          id="toggle-terrain"
+          aria-pressed={terrain}
+          title={online ? 'Colour the land by height, with mountains shaded' : 'The network is off in Settings, so only areas you have already looked at can show'}
+          onClick={() => onTerrain(!terrain)}
+        >
+          Terrain
+        </button>
+        {stockPoints.length > 0 && (
           <button
             type="button"
             id="toggle-stock-airports"
@@ -204,8 +274,9 @@ export function SceneryMap({ packages, stock = [], onOpen }) {
             <span className="map-stock-key" aria-hidden="true" />
             Handcrafted stock airports ({stockPoints.length})
           </button>
-        </div>
-      )}
+        )}
+      </div>
+      {terrain && view && size && <TerrainKey ground={ground} missing={terrainMissing(view, size)} online={online} />}
 
       <div className="map-controls">
         <button type="button" aria-label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}>+</button>
@@ -213,7 +284,9 @@ export function SceneryMap({ packages, stock = [], onOpen }) {
         <button type="button" aria-label="Show the whole world" onClick={() => setView(fitWorld(size.width, size.height))}>⌂</button>
       </div>
 
-      <p className="map-credit">Base map: Natural Earth</p>
+      <p className="map-credit" title={terrain ? TERRAIN_CREDIT : undefined}>
+        {terrain ? `${CREDIT}. Terrain: Mapzen, USGS, NOAA and others` : CREDIT}
+      </p>
     </div>
   );
 }

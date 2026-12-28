@@ -73,9 +73,9 @@ export function CommandMenu({
               </CommandItem>
             )}
             {section === 'scenery' && sceneryView === 'map' && (
-              <CommandItem value="action scenery grid" onSelect={run(() => onSceneryView('grid'))}>
+              <CommandItem value="action scenery photos grid" onSelect={run(() => onSceneryView('shelves'))}>
                 <LayoutGridIcon />
-                Scenery as a grid
+                Scenery as photos
               </CommandItem>
             )}
             <CommandItem value="action rescan refresh" onSelect={run(onRescan)}>
@@ -105,7 +105,7 @@ export function CommandMenu({
               <CommandItem
                 key={item.id}
                 value={`aircraft ${item.id}`}
-                keywords={[item.name, item.developer, item.icaoType].filter(Boolean)}
+                keywords={[item.name, item.familyName, item.developer, item.icaoType].filter(Boolean)}
                 onSelect={run(() => onAircraft(item.id))}
               >
                 <span className="command-name">{item.name}</span>

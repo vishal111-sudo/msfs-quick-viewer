@@ -16,10 +16,10 @@ export const FACETS = [
 ];
 
 export const SORTS = [
-  { value: 'aircraft', label: 'Aircraft' },
+  // By maker and model. Category is not here: the shelves are the categories.
+  { value: 'aircraft', label: 'Maker' },
   { value: 'name', label: 'Name (A–Z)' },
   { value: 'liveries', label: 'Most liveries' },
-  { value: 'category', label: 'Category' },
   { value: 'developer', label: 'Developer' },
 ];
 
@@ -107,7 +107,7 @@ export function visibleAircraft(aircraft, view, sort, facets = FACETS) {
 }
 
 /**
- * Each facet's values with counts, for the sidebar.
+ * Each facet's values with counts, for the filter menu.
  *
  * A facet counts against every filter except its own, so ticking one value
  * does not zero out its siblings. A ticked value is always listed, even at a
@@ -148,12 +148,6 @@ export function toggleFilter(filters, facetKey, value) {
   else chosen.add(value);
   if (chosen.size) next.set(facetKey, chosen);
   else next.delete(facetKey);
-  return next;
-}
-
-export function clearFacet(filters, facetKey) {
-  const next = new Map(filters);
-  next.delete(facetKey);
   return next;
 }
 

@@ -1,9 +1,9 @@
 'use strict';
 
-// Developer check of the scenery and naming UI against the real library:
-// scenery tiers in the detail panel, the stock airport layer on the map, and
-// naming a stock aircraft by hand then undoing it. Prints counts and
-// pass/fail only, never library content.
+// Developer check of the UI against the real library: shelves, search inside
+// families, filters, keyboard and right-click, scenery tiers and the map's
+// stock airport layer, and naming or re-controlling an aircraft by hand then
+// undoing it.
 //   npx electron scripts/ui-checks.js
 //
 // Runs on a copy of the profile (see profile.js), so the name it saves and
@@ -14,6 +14,12 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const { useProfileCopy } = require('./profile');
+const { libraryReady } = require('./ready');
+
+// Another window in front must not slow this one down: Chromium pauses timers
+// and painting in a covered window, and the checks below would miss.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 app.setName('MSFS Quick Viewer');
 useProfileCopy(app);
@@ -41,11 +47,14 @@ const HELPERS = `
       input.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     },
-    close(id) {
-      const panel = document.getElementById(id);
-      const button = panel && panel.querySelector('.side-close');
-      if (button) button.click();
-      return Boolean(button);
+    title: () => (document.getElementById('version-name') || {}).textContent,
+    cards: () => [...document.querySelectorAll('.content .card')],
+    versions: (card) => parseInt((card.querySelector('.card-badge') || {}).textContent, 10) || 1,
+    // Opens the folded details of the page that is showing.
+    unfold() {
+      const head = document.querySelector('.page .fold-head[aria-expanded=false]');
+      if (head) head.click();
+      return Boolean(head);
     },
   };
   true
@@ -55,62 +64,154 @@ app.whenReady().then(async () => {
   await wait(800);
   const win = BrowserWindow.getAllWindows()[0];
   const run = (code) => win.webContents.executeJavaScript(code);
+  const key = async (keyCode, modifiers = []) => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    if (keyCode === 'Enter') win.webContents.sendInputEvent({ type: 'char', keyCode });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+    await wait(350);
+  };
+  const search = async (text) => {
+    await run(`__qv.type('search', ${JSON.stringify(text)})`);
+    await wait(500);
+  };
+  const filterText = async (label) => {
+    await run("document.getElementById('open-filters').click(); true");
+    await wait(400);
+    const text = await run(`(() => {
+      const facet = [...document.querySelectorAll('.facet')].find((node) => node.querySelector('h3').textContent === ${JSON.stringify(label)});
+      return facet ? facet.textContent : null;
+    })()`);
+    await key('Escape');
+    return text;
+  };
   const errors = [];
   win.webContents.on('console-message', (_event, level, message) => {
     if (level >= 3) errors.push(message);
   });
 
-  // Past the welcome screen, then wait for the scan.
-  for (let i = 0; i < 40; i += 1) {
-    const state = await run(`(() => {
-      const button = document.querySelector('#welcome .welcome-start');
-      if (!button) {
-        // Before the page has mounted neither screen exists; that is not "past it".
-        const mounted = document.getElementById('splash') || document.querySelector('.card');
-        return mounted && !document.getElementById('welcome') ? 'none' : 'loading';
-      }
-      if (button.disabled) return 'loading';
-      button.click();
-      return 'clicked';
-    })()`).catch(() => 'loading');
-    if (state !== 'loading') break;
-    await wait(100);
-  }
-  for (let i = 0; i < 90; i += 1) {
-    await wait(700);
-    const ready = await run("!document.getElementById('splash') && !document.getElementById('welcome') && document.querySelectorAll('.card').length > 0").catch(() => false);
-    if (ready) break;
-  }
+  await libraryReady(win);
+  if (!(await run("document.querySelectorAll('.card').length"))) throw new Error('the library did not load in time');
   await run(HELPERS);
+  win.focus();
+
+  // ---- Shelves: every aircraft on one card, and "See all".
+  const library = await run(`(() => {
+    const cards = __qv.cards();
+    return {
+      cards: cards.length,
+      shown: Number(document.getElementById('result-count').dataset.shown),
+      onCards: cards.reduce((sum, card) => sum + __qv.versions(card), 0),
+      families: new Set(cards.map((card) => card.dataset.family)).size,
+      tip: document.getElementById('result-count').title,
+    };
+  })()`);
+  check(
+    library.cards === library.shown && library.families === library.cards && library.onCards === parseInt(library.tip, 10),
+    'every aircraft is on exactly one card',
+    `${library.onCards} aircraft on ${library.cards} cards`,
+  );
+  await run("document.querySelector('.shelf-all').click(); true");
+  await wait(400);
+  check(await run("Boolean(document.getElementById('grid') && document.getElementById('shelf-back')) && !document.getElementById('shelves')"), '"See all" opens one shelf as a grid');
+  await run("document.getElementById('shelf-back').click(); true");
+  await wait(400);
+  check(await run("Boolean(document.getElementById('shelves'))"), 'and back to the shelves');
+
+  // ---- Keyboard: arrows, Enter, Escape back to the same card and place.
+  await run("(() => { document.querySelectorAll('.shelf')[2].scrollIntoView(); document.querySelectorAll('.shelf')[2].querySelector('.card').focus(); return true; })()");
+  const start = await run('({ id: document.activeElement.dataset.id, top: document.querySelector(".content").scrollTop })');
+  await key('Right');
+  const moved = await run('document.activeElement.dataset.id');
+  check(Boolean(moved) && moved !== start.id, 'an arrow key moves along the shelf');
+  await key('Enter');
+  await wait(500);
+  check(await run("Boolean(document.getElementById('detail'))"), 'Enter opens the aircraft page');
+  await key('Escape');
+  const back = await run('({ page: Boolean(document.getElementById("detail")), id: document.activeElement.dataset.id, top: document.querySelector(".content").scrollTop })');
+  check(!back.page && back.id === moved && Math.abs(back.top - start.top) < 5, 'Escape goes back to the same card and place');
+
+  // ---- Right-click.
+  const spot = await run("(() => { const r = document.activeElement.getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + 40) }; })()");
+  win.webContents.sendInputEvent({ type: 'mouseDown', button: 'right', clickCount: 1, ...spot });
+  win.webContents.sendInputEvent({ type: 'mouseUp', button: 'right', clickCount: 1, ...spot });
+  win.webContents.sendInputEvent({ type: 'contextMenu', ...spot });
+  await wait(600);
+  const menu = await run("[...document.querySelectorAll('.menu .menu-item')].map((node) => node.textContent.trim()).join('|')");
+  check(/^Open\|Open folder\|Set photo/.test(menu) && /Yoke or stick/.test(menu), 'right-click opens a menu', menu.replace(/[^\x20-\x7e]/g, ''));
+  await key('Escape');
+
+  // ---- Search looks inside a family and opens the version it found.
+  await run("__qv.cards().find((card) => __qv.versions(card) > 2).click(); true");
+  await wait(700);
+  await run("(() => { const v = [...document.querySelectorAll('.versions .card')]; v[v.length - 1].click(); return true; })()");
+  await wait(400);
+  await run('__qv.unfold()');
+  await wait(200);
+  const wanted = await run('__qv.title()');
+  await key('Escape');
+  await search(wanted);
+  const hit = await run(`(() => {
+    const card = __qv.cards().find((node) => node.querySelector('.card-title').textContent === ${JSON.stringify(wanted)});
+    if (card) card.click();
+    return Boolean(card) && Boolean(document.getElementById('grid'));
+  })()`);
+  await wait(600);
+  await run('__qv.unfold()');
+  await wait(200);
+  check(hit && (await run('__qv.title()')) === wanted, 'a search shows and opens the matching version', wanted);
+  await key('Escape');
+  await search('');
+
+  // ---- Filters: one from the flyout becomes a chip, and comes off again.
+  await run("document.getElementById('open-filters').click(); true");
+  await wait(400);
+  await run("document.querySelector('.facet-option').click(); true");
+  await key('Escape');
+  const filtered = await run("({ chips: document.querySelectorAll('.chip').length, grid: Boolean(document.getElementById('grid')), shown: Number(document.getElementById('result-count').dataset.shown) })");
+  check(filtered.chips === 1 && filtered.grid && filtered.shown < library.shown, 'a filter shows as a chip over one grid', `${filtered.shown} cards`);
+  await run("document.querySelector('.chip').click(); true");
+  await wait(300);
+  check((await run("Number(document.getElementById('result-count').dataset.shown)")) === library.shown, 'removing the chip brings everything back');
+  await run("__qv.press('hardware', 'Yoke')");
+  await wait(400);
+  check(await run("Boolean(document.getElementById('shelves')) && __qv.cards().every((card) => (card.querySelector('.card-control') || {}).textContent === 'Yoke')"), 'the Yoke switch keeps the shelves and shows only yokes');
+  await run("__qv.press('hardware', 'All')");
+  await wait(300);
 
   // ---- Scenery: the stock airport under each add-on airport.
-  await run("__qv.press('section', 'Scenery')");
-  await wait(1200);
-  const tiers = await run(`(() => {
-    const facet = [...document.querySelectorAll('.facet')].find((node) => /Stock airport/.test(node.textContent));
-    return facet ? facet.textContent : null;
-  })()`);
+  await run("document.getElementById('nav-scenery').click(); true");
+  await wait(1000);
+  await run("__qv.press('scenery-view', 'Photos')");
+  await wait(800);
+  const tiers = await filterText('Stock airport');
   check(Boolean(tiers) && /Handcrafted/.test(tiers) && /Generated/.test(tiers), 'scenery has a Stock airport filter with both tiers');
 
-  const drawer = await run(`(async () => {
-    const cards = [...document.querySelectorAll('.card')];
-    for (const card of cards.slice(0, 60)) {
+  const tierLine = await run(`(async () => {
+    for (const card of __qv.cards().slice(0, 60)) {
       card.click();
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      const panel = document.getElementById('scenery-detail');
-      const tier = panel && panel.querySelector('[data-tier]');
-      if (tier) {
-        const text = tier.textContent;
-        __qv.close('scenery-detail');
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        return text;
-      }
-      __qv.close('scenery-detail');
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const tier = document.querySelector('#scenery-detail [data-tier]');
+      const text = tier && tier.textContent;
+      document.querySelector('.page-back').click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (text) return text;
     }
     return null;
   })()`);
-  check(Boolean(drawer) && /^Without it: (handcrafted|generated) stock airport$/.test(drawer), 'scenery panel says what the sim shows without the add-on', drawer || 'none found');
+  check(Boolean(tierLine) && /^Without it: (handcrafted|generated) stock airport$/.test(tierLine), 'an airport page says what the sim shows without the add-on', tierLine || 'none found');
+
+  // ---- Map: something is drawn, water and land apart.
+  await run("__qv.press('scenery-view', 'Map')");
+  await wait(1200);
+  const colors = await run(`(() => {
+    const canvas = document.querySelector('canvas.map-land');
+    if (!canvas) return 0;
+    const { data } = canvas.getContext('2d').getImageData(0, Math.round(canvas.height / 2), canvas.width, 1);
+    const seen = {};
+    for (let i = 0; i < data.length; i += 4) seen[[data[i], data[i + 1], data[i + 2]]] = (seen[[data[i], data[i + 1], data[i + 2]]] || 0) + 1;
+    return Object.values(seen).filter((n) => n > canvas.width / 20).length;
+  })()`);
+  check(colors >= 2, 'the map draws land and water');
 
   // ---- Map: the stock airport layer is off until asked for.
   await run("__qv.press('scenery-view', 'Map')");
@@ -127,21 +228,50 @@ app.whenReady().then(async () => {
   await run("document.getElementById('toggle-stock-airports').click(); true");
   await wait(500);
   check((await run("document.querySelectorAll('.map-stock').length")) === 0, 'stock airport layer toggles off');
-  await run("__qv.press('scenery-view', 'Grid')");
-  await run("__qv.press('section', 'Aircraft')");
-  await wait(1500);
+
+  // ---- Map: terrain colours the land, and the pointer reads its height.
+  const landColors = () => run(`(() => {
+    const canvas = document.querySelector('canvas.map-land');
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    const seen = new Set();
+    for (let i = 0; i < data.length; i += 400) seen.add(data[i] * 65536 + data[i + 1] * 256 + data[i + 2]);
+    return seen.size;
+  })()`);
+  const plain = await landColors();
+  await run("document.getElementById('toggle-terrain').click(); true");
+  await wait(6000);
+  const coloured = await landColors();
+  check(coloured > plain * 2, 'terrain colours the land', `${plain} -> ${coloured} colours`);
+  const reading = await run(`(() => {
+    const map = document.getElementById('scenery-map');
+    const box = map.getBoundingClientRect();
+    const seen = new Set();
+    for (let i = 1; i < 40; i += 1) {
+      map.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + (box.width * i) / 40, clientY: box.top + box.height * 0.5, bubbles: true }));
+      seen.add(document.getElementById('ground-height').textContent);
+    }
+    return [...seen];
+  })()`);
+  check(reading.includes('Water') && reading.some((text) => /^Ground here: [\d,]+ ft$/.test(text)), 'the pointer reads the ground height', reading.slice(0, 3).join(' | '));
+  await run("document.getElementById('toggle-terrain').click(); true");
+  await wait(500);
+  check((await landColors()) < plain * 1.5, 'terrain turns off');
+  await run("document.getElementById('nav-aircraft').click(); true");
+  await wait(800);
 
   // ---- Naming a stock aircraft by hand, then undoing it.
   const target = await run(`(async () => {
-    for (const card of [...document.querySelectorAll('.card')].slice(0, 300)) {
+    for (const card of __qv.cards()) {
       card.click();
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      __qv.unfold();
+      await new Promise((resolve) => setTimeout(resolve, 150));
       const note = document.querySelector('#detail #identified-note');
       if (note && note.dataset.source && note.dataset.source !== 'hand') {
-        return { id: card.dataset.id, source: note.dataset.source, name: document.querySelector('#detail .side-title').textContent };
+        return { id: card.dataset.id, source: note.dataset.source, name: __qv.title() };
       }
-      __qv.close('detail');
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      document.querySelector('.page-back').click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
     return null;
   })()`);
@@ -155,14 +285,13 @@ app.whenReady().then(async () => {
     await run("__qv.type('name-fix-name', 'Test Name By Hand'); __qv.type('name-fix-maker', 'Testmaker'); true");
     await wait(200);
     await run("document.querySelector('.name-fix-typed button[type=submit]').click(); true");
-    // Saving rescans quietly; the panel stays on the same aircraft.
+    // Saving rescans quietly; the page stays on the same aircraft.
     let renamed = null;
     for (let i = 0; i < 40 && !renamed; i += 1) {
       await wait(500);
       renamed = await run(`(() => {
-        const title = document.querySelector('#detail .side-title');
         const note = document.querySelector('#detail #identified-note');
-        return title && note && note.dataset.source === 'hand' ? title.textContent : null;
+        return note && note.dataset.source === 'hand' ? __qv.title() : null;
       })()`);
     }
     check(renamed === 'Testmaker Test Name By Hand', 'a typed name replaces the old one', String(renamed));
@@ -172,9 +301,8 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 40 && !restored; i += 1) {
       await wait(500);
       restored = await run(`(() => {
-        const title = document.querySelector('#detail .side-title');
         const note = document.querySelector('#detail #identified-note');
-        return title && note && note.dataset.source !== 'hand' ? title.textContent : null;
+        return note && note.dataset.source !== 'hand' ? __qv.title() : null;
       })()`);
     }
     check(restored === target.name, 'undo puts the old name back', restored === target.name ? '' : 'name differs');
@@ -198,7 +326,7 @@ app.whenReady().then(async () => {
         await wait(500);
         named = await run(`(() => {
           const note = document.querySelector('#detail #identified-note');
-          return note && note.dataset.source === 'hand' ? document.querySelector('#detail .side-title').textContent : null;
+          return note && note.dataset.source === 'hand' ? __qv.title() : null;
         })()`);
       }
       check(Boolean(named) && named.includes(picked.split(' ').slice(-1)[0]), 'picking a search result names the aircraft', String(named));
@@ -210,24 +338,23 @@ app.whenReady().then(async () => {
   }
 
   // ---- Yoke or stick: the filter, then changing one by hand and back.
-  const kinds = await run(`(() => {
-    const facet = [...document.querySelectorAll('.facet')].find((node) => /^Controls/.test(node.textContent.trim()));
-    return facet ? facet.textContent : null;
-  })()`);
+  await run("(() => { const back = document.querySelector('.page-back'); if (back) back.click(); return true; })()");
+  await wait(400);
+  const kinds = await filterText('Controls');
   check(Boolean(kinds) && /Yoke/.test(kinds) && /Stick/.test(kinds), 'aircraft have a Controls filter with yoke and stick');
 
-  await run("__qv.close('detail')");
-  await wait(600);
   const yokeCard = await run(`(() => {
-    const card = [...document.querySelectorAll('.card')].find((node) => (node.querySelector('.card-control') || {}).textContent === 'Yoke');
+    const card = __qv.cards().find((node) => __qv.versions(node) === 1 && (node.querySelector('.card-control') || {}).textContent === 'Yoke');
     if (!card) return null;
     card.click();
     return card.dataset.id;
   })()`);
   check(Boolean(yokeCard), 'a card says Yoke');
   if (yokeCard) {
-    await wait(800);
-    const badge = () => run(`(document.querySelector('.card[data-id="' + CSS.escape(${JSON.stringify(yokeCard)}) + '"] .card-control') || {}).textContent`);
+    await wait(500);
+    await run('__qv.unfold()');
+    await wait(200);
+    const badge = () => run(`(document.querySelector('.content .card[data-id="' + CSS.escape(${JSON.stringify(yokeCard)}) + '"] .card-control') || {}).textContent`);
     const until = async (want) => {
       for (let i = 0; i < 40; i += 1) {
         await wait(500);

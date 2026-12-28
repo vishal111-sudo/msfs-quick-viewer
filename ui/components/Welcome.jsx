@@ -63,7 +63,7 @@ export function Welcome({ initialSource, onStart }) {
             </h1>
           </header>
           <p className="welcome-lede">
-            Every aircraft you have installed, with its liveries, in one grid. It only reads your sim folders and never
+            Every aircraft you have installed, with its liveries, in one place. It only reads your sim folders and never
             changes them.
           </p>
 

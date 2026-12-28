@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { Choice } from '@/components/ui/choice';
 
-import { controlDetail } from '../lib/format.mjs';
+import { CONTROL_KINDS, controlDetail } from '../lib/format.mjs';
 import { toast } from '../lib/ui.js';
 
 const api = window.api;
 
 const AUTO = 'auto';
-const CHOICES = ['yoke', 'stick', 'sidestick', 'sideyoke', 'cyclic', 'none'];
 
 const SOURCE_NOTES = {
   hand: 'Set by you.',
@@ -43,7 +42,7 @@ export function ControlsNote({ aircraft, onSaved }) {
           label="Set the control type"
           items={[
             { value: AUTO, label: 'Let the app decide' },
-            ...CHOICES.map((value) => ({ value, label: controlDetail(value) })),
+            ...CONTROL_KINDS.map((value) => ({ value, label: controlDetail(value) })),
           ]}
           value={aircraft.controlSource === 'hand' ? aircraft.control : AUTO}
           onChange={choose}

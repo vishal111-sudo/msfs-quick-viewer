@@ -56,6 +56,7 @@ async function snapshot(win, label) {
     .catch((err) => ({ error: err.message }));
   console.log(label.padEnd(14), JSON.stringify(state));
 
+  await win.webContents.executeJavaScript("document.documentElement.dataset.mica = 'off'; true");
   // No catch: an unredacted screenshot is worse than a failed run.
   await redactForScreenshot(win);
   const shot = await win.webContents.capturePage();

@@ -4,16 +4,18 @@ const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, net, protocol, shell, systemPreferences } = require('electron');
 
 const { scanAll, listInstalls } = require('./scanner');
 const { identifySlugs, readIdentified, searchAircraft, entryForItem } = require('./identify');
 const { readCorrections, saveCorrection } = require('./corrections');
+const { overlayFor, supportsMica } = require('./window-look');
 const { readControlChoices, saveControlChoice } = require('./controls');
 const { enginesFor, readEngines } = require('./stockengines');
 const { resolvePackagesRoot, candidateLocations } = require('./roots');
 const { JsonStore, DEFAULT_SETTINGS } = require('./store');
 const { ArtCache } = require('./art');
+const { TerrainCache } = require('./terrain');
 const { listSources, DEFAULT_SOURCE } = require('./art-sources');
 
 const IMAGE_SCHEME = 'msfsart';
@@ -30,6 +32,7 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow = null;
 let settings = null;
+let terrain = null;
 let artCache = null;
 /** Most recent scan result, kept so IPC handlers can resolve aircraft by id. */
 let lastScan = null;
@@ -182,11 +185,35 @@ async function runScan() {
   return lastScan;
 }
 
+const mica = supportsMica(process.platform, require('node:os').release());
+
+/** Windows draws Mica and the caption buttons, so it has to know the app's theme. */
+function applyWindowTheme() {
+  const theme = settings.get('theme');
+  nativeTheme.themeSource = ['light', 'system'].includes(theme) ? theme : 'dark';
+  refreshOverlay();
+}
+
+function refreshOverlay() {
+  if (process.platform !== 'win32' || !mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setTitleBarOverlay(overlayFor(nativeTheme.shouldUseDarkColors, mica));
+}
+
+function accentColor() {
+  try {
+    return systemPreferences.getAccentColor();
+  } catch {
+    return null; // the page keeps its own blue
+  }
+}
+
 function registerIpc() {
+  ipcMain.handle('window:look', () => ({ mica, accent: accentColor() }));
   ipcMain.handle('settings:get', () => settings.data);
 
   ipcMain.handle('settings:set', async (_event, patch) => {
     await settings.set(patch || {});
+    if (patch && 'theme' in patch) applyWindowTheme();
     return settings.data;
   });
 
@@ -301,6 +328,11 @@ function registerIpc() {
     return true;
   });
 
+  // "Off" means no network at all, so only tiles already saved are given then.
+  ipcMain.handle('terrain:tile', (_event, z, x, y) => terrain.get(z, x, y, { online: settings.get('artSource') !== 'off' }));
+  ipcMain.handle('terrain:cacheInfo', () => terrain.size());
+  ipcMain.handle('terrain:clearCache', () => terrain.clear());
+
   ipcMain.handle('shell:openPath', async (_event, target) => {
     if (!target) return false;
     // Only ever open something we saw during a scan.
@@ -358,8 +390,13 @@ async function createWindow() {
     height: 920,
     minWidth: 900,
     minHeight: 600,
-    // The theme's ground, so a resize never flashes another colour.
-    backgroundColor: '#000000',
+    // Mica shows through a clear background. Without it, the theme's ground,
+    // so a resize never flashes another colour.
+    ...(mica
+      ? { backgroundMaterial: 'mica', backgroundColor: '#00000000' }
+      : { backgroundColor: nativeTheme.shouldUseDarkColors ? '#202020' : '#f3f3f3' }),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlayFor(nativeTheme.shouldUseDarkColors, mica),
     show: false,
     title: 'MSFS Quick Viewer',
     webPreferences: {
@@ -404,11 +441,19 @@ app.whenReady().then(async () => {
   artCache = new ArtCache(userData, settings.get('artSource'));
   await artCache.init();
   allowRoot(artCache.dir);
+
+  terrain = new TerrainCache(path.join(userData, 'terrain'));
+  terrain.prune().catch((err) => console.error('terrain not pruned:', err.message));
   allowRoot(artCache.overridesDir);
   for (const root of settings.get('extraRoots')) allowRoot(root);
 
   registerImageProtocol();
   registerIpc();
+  applyWindowTheme();
+  nativeTheme.on('updated', refreshOverlay);
+  systemPreferences.on('accent-color-changed', (_event, accent) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('window:accent', accent);
+  });
   await createWindow();
 
   app.on('activate', () => {

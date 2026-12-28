@@ -1,18 +1,17 @@
 /* ============================================================================
    MSFS Quick Viewer theme.
 
-   The components are shadcn/ui (on Base UI), with Sonner, Vaul, cmdk and
-   NumberFlow for the pieces each does best. Their stock look is recognisable
-   on sight, so the three things that carry personality are set here instead:
+   The components are shadcn/ui (on Base UI), with Sonner and cmdk for the
+   pieces each does best. What makes them look like Windows is set here:
    colour, type and radius.
 
-   The look of flightsimulator.com, so the app feels at home next to the sim:
-   pure black, white type, one sky blue (#00B4FF, sampled from the site),
-   Bebas Neue for display headings and Open Sans for everything else. Both
-   faces are OFL and bundled, since the app runs offline. Corners are tight.
+   Windows 11, dark and light: neutral greys, Segoe UI Variable, 8px corners
+   on cards and flyouts and 4px on controls. The accent is the one chosen in
+   Windows, set at runtime by lib/look.js; the blue here is Windows' default,
+   used until then. With Mica behind the window the frame is see-through.
 
-   The look only. No Microsoft or Flight Simulator logos, wordmarks or
-   artwork, and the app says it is unofficial (Settings and the README).
+   No Microsoft or Flight Simulator logos, wordmarks or artwork, and the app
+   says it is unofficial (Settings and the README).
 
    Two sets of names for one palette: shadcn's (--background, --primary, ...)
    which its components read, and the app's own (--bg-card, --text-muted, ...)
@@ -48,52 +47,65 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --font-sans: 'Open Sans', system-ui, sans-serif;
-  --font-display: 'Bebas Neue', 'Open Sans', sans-serif;
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --radius-sm: calc(var(--radius) - 3px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: 4px;
+  --radius-md: 6px;
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 2px);
 }
 
 html:root {
-  --bg-deep: rgb(0, 0, 0);
-  --bg-surface: rgb(6, 8, 11);
-  --bg-card: rgb(13, 17, 23);
-  --bg-elevated: rgb(20, 26, 34);
-  --bg-hover: rgba(0, 180, 255, 0.06);
+  --bg-deep: rgb(32, 32, 32);
+  --bg-surface: rgb(39, 39, 39);
+  --bg-card: rgb(44, 44, 44);
+  --bg-elevated: rgb(50, 50, 50);
+  --bg-hover: rgba(255, 255, 255, 0.06);
 
-  --text-primary: rgb(245, 247, 250);
-  --text-secondary: rgb(176, 184, 194);
-  --text-muted: rgb(150, 158, 170);
-  --text-ghost: rgb(132, 140, 152);
+  /* The window itself, the page on it, and controls on the page. */
+  --window: var(--bg-deep);
+  --layer: rgba(255, 255, 255, 0.03);
+  --fill: rgba(255, 255, 255, 0.05);
+  --fill-strong: rgba(255, 255, 255, 0.1);
 
-  --border-subtle: rgb(24, 30, 38);
-  --border-default: rgb(36, 44, 54);
-  /* The site's own grey. */
-  --border-bright: rgb(66, 70, 79);
+  --text-primary: rgb(255, 255, 255);
+  --text-secondary: rgb(207, 207, 207);
+  --text-muted: rgb(173, 173, 173);
+  --text-ghost: rgb(160, 160, 160);
 
-  --accent-primary: rgb(0, 180, 255);
-  --accent-primary-subtle: rgba(0, 180, 255, 0.12);
-  /* White on #00B4FF measures 2.34:1, so text on the accent is black. */
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-default: rgba(255, 255, 255, 0.11);
+  --border-bright: rgba(255, 255, 255, 0.28);
+
+  --accent-primary: rgb(96, 205, 255);
+  --accent-primary-subtle: color-mix(in srgb, var(--accent-primary) 14%, transparent);
   --on-accent: rgb(0, 0, 0);
   --color-warning: rgb(245, 166, 35);
   --color-danger: rgb(255, 122, 122);
 
-  --font-body: 'Open Sans', system-ui, sans-serif;
-  --font-label: 'Open Sans', system-ui, sans-serif;
+  --font-body: var(--font-sans);
 
-  --radius: 6px;
-  --space-lg: 24px;
+  --radius: 8px;
 
-  --app-sidebar-width: 214px;
-  --app-detail-width: 520px;
   /* Chrome that sits on photography stays dark in both themes: its backdrop
      is the image, not the page. */
   --app-on-photo-bg: rgba(0, 0, 0, 0.62);
   --app-on-photo-text: rgb(245, 247, 250);
+
+  /* The scenery map. */
+  --map-water: rgb(23, 37, 52);
+  --map-land: rgb(50, 53, 55);
+  --map-shore: rgb(84, 104, 122);
+  --map-river: rgb(50, 78, 104);
+  --map-state: rgb(88, 92, 96);
+  --map-terrain-state: rgb(150, 150, 146);
+  --map-border: rgb(142, 146, 150);
+  --map-halo: rgb(42, 45, 47);
+  --map-label: rgb(232, 232, 232);
+  --map-label-soft: rgb(176, 180, 184);
+  --map-label-water: rgb(138, 178, 212);
 
   --background: var(--bg-deep);
   --foreground: var(--text-primary);
@@ -117,38 +129,52 @@ html:root {
   color-scheme: dark;
 }
 
-/* Light: the site's light sections. The blue on white measures 2.34:1, so
-   the accent darkens to rgb(0, 104, 168): 5.92:1 on white, 5.12:1 on the
-   tinted selected row, and white button text on it reads at 5.92:1. The
-   secondary text grey is the site's #42464F. */
 html[data-theme='light'] {
-  --bg-deep: rgb(238, 240, 243);
-  --bg-surface: rgb(246, 247, 249);
+  --bg-deep: rgb(243, 243, 243);
+  --bg-surface: rgb(249, 249, 249);
   --bg-card: rgb(255, 255, 255);
-  --bg-elevated: rgb(255, 255, 255);
-  --bg-hover: rgba(0, 104, 168, 0.06);
+  --bg-elevated: rgb(229, 229, 229);
+  --bg-hover: rgba(0, 0, 0, 0.04);
 
-  --text-primary: rgb(17, 20, 24);
-  --text-secondary: rgb(66, 70, 79);
-  --text-muted: rgb(84, 90, 100);
-  --text-ghost: rgb(98, 104, 114);
+  --layer: rgba(255, 255, 255, 0.5);
+  --fill: rgba(255, 255, 255, 0.7);
+  --fill-strong: rgba(0, 0, 0, 0.07);
 
-  --border-subtle: rgb(228, 231, 235);
-  --border-default: rgb(212, 216, 222);
-  --border-bright: rgb(188, 194, 202);
+  --text-primary: rgb(26, 26, 26);
+  --text-secondary: rgb(70, 70, 70);
+  --text-muted: rgb(90, 90, 90);
+  --text-ghost: rgb(96, 96, 96);
 
-  --accent-primary: rgb(0, 104, 168);
-  --accent-primary-subtle: rgba(0, 104, 168, 0.1);
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-default: rgba(0, 0, 0, 0.1);
+  --border-bright: rgba(0, 0, 0, 0.4);
+
+  --accent-primary: rgb(0, 95, 184);
   --on-accent: rgb(255, 255, 255);
   --color-warning: rgb(138, 90, 0);
   --color-danger: rgb(180, 35, 35);
 
-  /* Controls sit on a white card or a near-white page, so "muted" needs to
-     be a step darker than both to show at all. */
-  --secondary: rgb(238, 240, 243);
-  --muted: rgb(238, 240, 243);
+  --secondary: rgb(238, 238, 238);
+  --muted: rgb(238, 238, 238);
+
+  --map-water: rgb(190, 215, 234);
+  --map-land: rgb(246, 245, 241);
+  --map-shore: rgb(138, 170, 194);
+  --map-river: rgb(160, 194, 218);
+  --map-state: rgb(196, 194, 188);
+  --map-terrain-state: rgb(136, 130, 120);
+  --map-border: rgb(124, 122, 118);
+  --map-halo: rgb(250, 249, 246);
+  --map-label: rgb(40, 40, 40);
+  --map-label-soft: rgb(96, 94, 90);
+  --map-label-water: rgb(38, 88, 128);
 
   color-scheme: light;
+}
+
+/* Mica is drawn by Windows behind the page. */
+html[data-mica='on'] {
+  --window: transparent;
 }
 
 @layer base {

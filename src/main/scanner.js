@@ -25,6 +25,7 @@ const taxonomy = require('./parsers/taxonomy');
 const { chooseGroup } = require('./parsers/variants');
 const { indexParts, fitByTags } = require('./parsers/livery-tags');
 const { controlFromFiles, controlsFor, fromType } = require('./controls');
+const { familyFor } = require('./families');
 
 const CONCURRENCY = 8;
 
@@ -1280,6 +1281,11 @@ async function scanAll(options = {}) {
   const entries = [...byKey.values()].filter((entry) => entry.hasBase || entry.liveries.length);
   const aircraft = entries.map(finalise);
   await addControls(entries, aircraft, allPackages, options.controlChoices);
+  for (const record of aircraft) {
+    Object.assign(record, familyFor(record));
+    // Searching for the family finds every version, whatever its maker calls it.
+    record.searchText = `${record.searchText} ${record.familyName.toLowerCase()}`;
+  }
   aircraft.sort(byAircraftThenDeveloper);
 
   return {

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Segmented } from '@/components/ui/segmented';
 import { Toaster } from '@/components/ui/sonner';
 
 import { artStore, startSweep, stopSweep } from '../lib/art.js';
@@ -8,7 +9,6 @@ import {
   SCENERY_FACETS,
   SCENERY_SORTS,
   SORTS,
-  clearFacet,
   facetGroups,
   restoreFilters,
   selectedCount,
@@ -16,21 +16,24 @@ import {
   toggleFilter,
   visibleAircraft,
 } from '../lib/filters.mjs';
+import { continentShelves, groupFamilies, shelvesOf, sortFamilies } from '../lib/families.mjs';
+import { moveBetweenCards } from '../lib/focus.js';
 import { plural } from '../lib/format.mjs';
+import { startLook } from '../lib/look.js';
 import { applyTheme, followSystemTheme, toast } from '../lib/ui.js';
 
-import { AircraftCard } from './AircraftCard.jsx';
+import { AircraftPage } from './AircraftPage.jsx';
 import { CommandMenu } from './CommandMenu.jsx';
-import { ContentHead } from './ContentHead.jsx';
-import { DetailDrawer } from './DetailDrawer.jsx';
+import { FamilyCard } from './FamilyCard.jsx';
 import { GridEmpty } from './GridEmpty.jsx';
+import { Library } from './Library.jsx';
+import { NavRail } from './NavRail.jsx';
 import { PhotoNotice } from './PhotoNotice.jsx';
 import { ScanSplash } from './ScanSplash.jsx';
 import { SceneryCard } from './SceneryCard.jsx';
-import { SceneryDrawer } from './SceneryDrawer.jsx';
-import { SettingsDrawer } from './SettingsDrawer.jsx';
-import { Sidebar } from './Sidebar.jsx';
-import { TopBar } from './TopBar.jsx';
+import { SceneryPage } from './SceneryPage.jsx';
+import { SettingsPage } from './SettingsPage.jsx';
+import { TitleBar } from './TitleBar.jsx';
 import { Welcome } from './Welcome.jsx';
 
 const api = window.api;
@@ -38,6 +41,20 @@ const api = window.api;
 // Its own chunk: the world geography is most of a megabyte, and only this
 // view needs it.
 const SceneryMap = lazy(() => import('./SceneryMap.jsx'));
+
+const HARDWARE = [
+  { value: 'all', label: 'All' },
+  { value: 'Yoke', label: 'Yoke' },
+  { value: 'Stick', label: 'Stick' },
+];
+
+const SCENERY_VIEWS = [
+  { value: 'map', label: 'Map' },
+  { value: 'shelves', label: 'Photos' },
+];
+
+/** A menu, list or dialog that Escape belongs to before the page does. */
+const POPUP = '[role=dialog], [role=menu], [role=listbox][data-open], [data-slot=select-content]';
 
 export function App() {
   const [settings, setSettings] = useState(null);
@@ -54,8 +71,9 @@ export function App() {
 
   const [detailId, setDetailId] = useState(null);
   const [sceneryId, setSceneryId] = useState(null);
-  const [sceneryView, setSceneryView] = useState('grid');
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sceneryView, setSceneryView] = useState('map');
+  // A shelf opened in full with "See all", for each section.
+  const [openShelves, setOpenShelves] = useState({ aircraft: null, scenery: null });
   const [commandOpen, setCommandOpen] = useState(false);
   const [clearSignal, setClearSignal] = useState(0);
   const [explainPhotos, setExplainPhotos] = useState(false);
@@ -64,17 +82,24 @@ export function App() {
   settingsRef.current = settings;
   const searchRef = useRef(null);
   const pasteRef = useRef(null);
+  const contentRef = useRef(null);
 
   /* ---------- settings ---------- */
 
   const saveSettings = useCallback(async (patch) => {
     if (patch.theme) applyTheme(patch.theme);
     const next = await api.setSettings(patch);
+    // Again now the window knows: "Match Windows" reads the theme from it.
+    if (patch.theme) applyTheme(patch.theme);
     setSettings(next);
     return next;
   }, []);
 
   useEffect(() => followSystemTheme(() => settingsRef.current && settingsRef.current.theme), []);
+
+  useEffect(() => {
+    startLook(api).catch(() => {});
+  }, []);
 
   /* ---------- scanning ---------- */
 
@@ -132,7 +157,7 @@ export function App() {
         scenery: restoreFilters(loaded.lastSceneryFilters),
       });
       setSection(loaded.lastSection === 'scenery' ? 'scenery' : 'aircraft');
-      setSceneryView(loaded.lastSceneryView === 'map' ? 'map' : 'grid');
+      setSceneryView(loaded.lastSceneryView === 'shelves' ? 'shelves' : 'map');
       if (!loaded.welcomed) setPhase('welcome');
       else rescan();
     })();
@@ -147,17 +172,24 @@ export function App() {
   /* ---------- view ---------- */
 
   const scenerySection = section === 'scenery';
-  const filters = filterSets[section];
-  const sort = sorts[section];
+  const settingsSection = section === 'settings';
+  const list = scenerySection ? 'scenery' : 'aircraft';
+  const filters = filterSets[list];
+  const sort = sorts[list];
   const facets = scenerySection ? SCENERY_FACETS : FACETS;
+
+  const setOpenShelf = useCallback((key) => {
+    setOpenShelves((current) => ({ ...current, [list]: key }));
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [list]);
 
   const updateFilters = useCallback(
     (next) => {
-      setFilterSets((sets) => ({ ...sets, [section]: next }));
-      const key = section === 'scenery' ? 'lastSceneryFilters' : 'lastFilters';
+      setFilterSets((sets) => ({ ...sets, [list]: next }));
+      const key = list === 'scenery' ? 'lastSceneryFilters' : 'lastFilters';
       api.setSettings({ [key]: serialiseFilters(next) }).catch(() => {});
     },
-    [section],
+    [list],
   );
 
   const view = useMemo(
@@ -169,12 +201,23 @@ export function App() {
   const all = scenerySection ? scenery : aircraft;
   const shown = useMemo(() => visibleAircraft(all, view, sort, facets), [all, view, sort, facets]);
   const groups = useMemo(() => facetGroups(all, view, facets), [all, view, facets]);
-  const secondCount = useMemo(
-    () => shown.reduce((sum, item) => sum + (scenerySection ? item.airports.length : item.liveryCount), 0),
-    [shown, scenerySection],
+  const cards = useMemo(
+    () => (scenerySection ? shown : sortFamilies(groupFamilies(shown, aircraft), sort)),
+    [shown, scenerySection, aircraft, sort],
   );
+  const shelves = useMemo(() => (scenerySection ? continentShelves(cards) : shelvesOf(cards)), [cards, scenerySection]);
+  // Yoke or Stick keeps the shelves: it is a way of browsing. Anything
+  // narrower is a search, and gets one grid of results.
+  const narrowed = Boolean(search) || [...filters.keys()].some((key) => scenerySection || key !== 'control');
+  const hardware = filters.get('control');
+  const hardwareChoice = !hardware ? 'all' : hardware.size === 1 ? [...hardware][0] : null;
+
+  // Looked up afresh, so a rescan or a rename keeps the page, and an aircraft
+  // that has gone simply closes it.
   const detail = detailId ? aircraft.find((a) => a.id === detailId) : null;
+  const detailVersions = useMemo(() => (detail ? aircraft.filter((a) => a.familyKey === detail.familyKey) : []), [detail, aircraft]);
   const sceneryDetail = sceneryId ? scenery.find((pkg) => pkg.id === sceneryId) : null;
+  const pageOpen = !settingsSection && Boolean(scenerySection ? sceneryDetail : detail);
   const artSource = (settings && settings.artSource) || 'wikipedia';
 
   function clearEverything() {
@@ -183,11 +226,31 @@ export function App() {
     setClearSignal((n) => n + 1);
   }
 
+  const goBack = useCallback(() => {
+    const id = scenerySection ? sceneryId : detailId;
+    (scenerySection ? setSceneryId : setDetailId)(null);
+    // Focus goes back to the card it came from, if it is still there.
+    setTimeout(() => {
+      const card = contentRef.current && contentRef.current.querySelector(`.card[data-id="${CSS.escape(id || '')}"]`);
+      if (card) card.focus({ preventScroll: true });
+    });
+  }, [scenerySection, sceneryId, detailId]);
+
   function changeSection(next) {
+    // The section you are in, clicked again, is the way home from a page.
+    setDetailId(null);
+    setSceneryId(null);
     if (next === section) return;
     setSection(next);
     setSearch('');
-    api.setSettings({ lastSection: next }).catch(() => {});
+    if (next !== 'settings') api.setSettings({ lastSection: next }).catch(() => {});
+  }
+
+  function chooseHardware(value) {
+    const next = new Map(filters);
+    if (value === 'all') next.delete('control');
+    else next.set('control', new Set([value]));
+    updateFilters(next);
   }
 
   function changeSceneryView(next) {
@@ -196,7 +259,7 @@ export function App() {
   }
 
   function changeSort(next) {
-    setSorts((current) => ({ ...current, [section]: next }));
+    setSorts((current) => ({ ...current, [list]: next }));
   }
 
   function changeSize(next) {
@@ -207,8 +270,8 @@ export function App() {
   async function changeSource(next) {
     await saveSettings({ artSource: next });
     // Each source caches separately, so switching back is instant.
-    artStore.reset(all);
-    runSweep(all, next);
+    artStore.reset(aircraft);
+    runSweep(aircraft, next);
     toast(next === 'off' ? 'Online photos off' : 'Photo source changed');
   }
 
@@ -225,6 +288,10 @@ export function App() {
     else if (result.reason === 'not-a-packages-root') toast('That folder has no Community or StreamedPackages inside it');
   }
 
+  const quietRescan = useCallback(() => rescan({ quiet: true }), [rescan]);
+  const onArrows = useCallback((event) => {
+    if (moveBetweenCards(event)) event.preventDefault();
+  }, []);
   const openDetail = useCallback((id) => setDetailId(id), []);
   const openScenery = useCallback((id) => setSceneryId(id), []);
   const setPasteTarget = useCallback((fn) => {
@@ -242,8 +309,13 @@ export function App() {
         setCommandOpen((value) => !value);
         return;
       }
-      // "/" jumps to the filter box, unless typing somewhere already or a screen is in front.
-      if (event.key !== '/' || settingsOpen || detailId || sceneryId || commandOpen) return;
+      if (pageOpen && !document.querySelector(POPUP) && (event.key === 'Escape' || (event.key === 'ArrowLeft' && event.altKey))) {
+        event.preventDefault();
+        goBack();
+        return;
+      }
+      // "/" jumps to the search box, unless typing somewhere already or a page is in front.
+      if (event.key !== '/' || settingsSection || pageOpen || commandOpen) return;
       const active = event.composedPath()[0];
       if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
       event.preventDefault();
@@ -253,108 +325,154 @@ export function App() {
         input.select();
       }
     }
+    // The back button on a mouse.
+    function onMouse(event) {
+      if (event.button === 3 && pageOpen) goBack();
+    }
     function onPaste() {
       // The clipboard is read in the main process; this only triggers it.
       if (pasteRef.current) pasteRef.current();
     }
     document.addEventListener('keydown', onKey);
     document.addEventListener('paste', onPaste);
+    document.addEventListener('mouseup', onMouse);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('paste', onPaste);
+      document.removeEventListener('mouseup', onMouse);
     };
-  }, [phase, settingsOpen, detailId, sceneryId, commandOpen]);
+  }, [phase, settingsSection, pageOpen, commandOpen, goBack]);
 
   /* ---------- render ---------- */
 
   if (!settings) return <ScanSplash progress={progress} />;
 
+  const versionsShown = scenerySection ? 0 : shown.length;
+  const totalCards = scenerySection ? scenery.length : new Set(aircraft.map((a) => a.familyKey)).size;
+  const extra = shown.reduce((sum, item) => sum + (scenerySection ? item.airports.length : item.liveryCount), 0);
+  const counts = {
+    shown: cards.length,
+    total: totalCards,
+    text: cards.length === totalCards ? `${totalCards}` : `${cards.length} of ${totalCards}`,
+    detail: scenerySection
+      ? `${plural(cards.length, 'package', 'packages')}, ${plural(extra, 'airport', 'airports')}`
+      : `${plural(versionsShown, 'version', 'versions')}, ${plural(extra, 'livery', 'liveries')}`,
+  };
+  const unplaced = scenerySection ? shown.filter((pkg) => !pkg.airports.length).length : 0;
+  const showMap = scenerySection && sceneryView === 'map';
+
+  let body = null;
+  if (phase === 'ready' && !cards.length) {
+    body = <GridEmpty scan={scan} section={section} onClearFilters={clearEverything} onChooseFolder={chooseFolder} />;
+  } else if (showMap && phase === 'ready') {
+    body = (
+      <>
+        <Suspense fallback={<div className="scenery-map" />}>
+          <SceneryMap
+            packages={shown}
+            stock={scan.scenery.stockAirports || []}
+            onOpen={openScenery}
+            terrain={Boolean(settings.mapTerrain)}
+            onTerrain={(next) => saveSettings({ mapTerrain: next })}
+            online={artSource !== 'off'}
+          />
+        </Suspense>
+        {unplaced > 0 && (
+          <p className="map-unplaced">
+            {unplaced} {unplaced === 1 ? 'package has' : 'packages have'} no location. See Photos.
+          </p>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="app">
-      <TopBar
+      <TitleBar
         searchRef={searchRef}
         section={section}
-        onSection={changeSection}
-        sorts={scenerySection ? SCENERY_SORTS : SORTS}
-        sort={sort}
-        onSort={changeSort}
-        size={size}
-        onSize={changeSize}
+        ready={phase === 'ready'}
         onSearch={setSearch}
         clearSignal={clearSignal}
         onCommand={() => setCommandOpen(true)}
-        onRescan={() => rescan()}
-        onSettings={() => setSettingsOpen(true)}
-        disabled={phase === 'scanning'}
       />
 
       <div className="layout">
-        <Sidebar
-          groups={groups}
-          selectedTotal={selectedCount(filters)}
-          onToggle={(key, value) => updateFilters(toggleFilter(filters, key, value))}
-          onClearFacet={(key) => updateFilters(clearFacet(filters, key))}
-          onClearAll={() => updateFilters(new Map())}
-        />
+        <NavRail section={section} onSection={changeSection} onRescan={() => rescan()} scanning={phase === 'scanning'} />
 
-        <main className="content">
-          <ContentHead
-            shown={shown.length}
-            total={all.length}
-            noun={scenerySection ? 'scenery packages' : 'aircraft'}
-            secondCount={secondCount}
-            secondNoun={scenerySection ? 'airports' : 'liveries'}
-            photos={!scenerySection}
-            view={scenerySection ? sceneryView : null}
-            onView={changeSceneryView}
-            unplaced={scenerySection ? shown.filter((pkg) => !pkg.airports.length).length : 0}
-            filtered={filters.size > 0 || Boolean(search)}
-            onClearFilters={clearEverything}
-          />
-          <PhotoNotice
-            show={explainPhotos && !scenerySection}
-            artSource={artSource}
-            onTurnOff={turnPhotosOff}
-            onDismiss={() => setExplainPhotos(false)}
-          />
+        <div className="stage-area">
+          <main className="content" ref={contentRef} data-behind={pageOpen || undefined} inert={pageOpen} onKeyDown={onArrows}>
+            {settingsSection ? (
+              <SettingsPage
+                settings={settings}
+                scan={scan}
+                size={size}
+                onSize={changeSize}
+                onSettings={saveSettings}
+                onSourceChanged={changeSource}
+                onRescan={rescan}
+                onCacheCleared={() => artStore.reset([])}
+              />
+            ) : (
+              <Library
+                id={list}
+                title={scenerySection ? 'Scenery' : 'Aircraft'}
+                counts={counts}
+                photos={!scenerySection}
+                quick={
+                  scenerySection ? (
+                    <Segmented id="scenery-view" label="View" value={sceneryView} onChange={changeSceneryView} options={SCENERY_VIEWS} />
+                  ) : (
+                    <Segmented id="hardware" label="Yoke or stick" value={hardwareChoice} onChange={chooseHardware} options={HARDWARE} />
+                  )
+                }
+                groups={groups}
+                selectedTotal={selectedCount(filters)}
+                onToggle={(key, value) => updateFilters(toggleFilter(filters, key, value))}
+                onClearAll={() => updateFilters(new Map())}
+                sorts={scenerySection ? SCENERY_SORTS : SORTS}
+                sort={sort}
+                onSort={changeSort}
+                shelves={shelves}
+                openShelf={openShelves[list]}
+                onOpenShelf={setOpenShelf}
+                results={narrowed ? cards : null}
+                size={size}
+                renderCard={(item) =>
+                  scenerySection ? (
+                    <SceneryCard key={item.id} pkg={item} onOpen={openScenery} />
+                  ) : (
+                    <FamilyCard key={item.id} family={item} artSource={artSource} onOpen={openDetail} onChanged={quietRescan} />
+                  )
+                }
+                notice={
+                  <PhotoNotice
+                    show={explainPhotos && !scenerySection}
+                    artSource={artSource}
+                    onTurnOff={turnPhotosOff}
+                    onDismiss={() => setExplainPhotos(false)}
+                  />
+                }
+              >
+                {body}
+              </Library>
+            )}
+          </main>
 
-          {scenerySection && sceneryView === 'map' && phase === 'ready' ? (
-            <Suspense fallback={<div className="scenery-map" />}>
-              <SceneryMap packages={shown} stock={scan.scenery.stockAirports || []} onOpen={openScenery} />
-            </Suspense>
-          ) : phase === 'ready' && shown.length === 0 ? (
-            <GridEmpty scan={scan} section={section} onClearFilters={clearEverything} onChooseFolder={chooseFolder} />
-          ) : (
-            <div className="card-grid" id="grid" data-size={size}>
-              {scenerySection
-                ? shown.map((pkg) => <SceneryCard key={pkg.id} pkg={pkg} onOpen={openScenery} />)
-                : shown.map((item) => (
-                    <AircraftCard key={item.id} aircraft={item} artSource={artSource} onOpen={openDetail} />
-                  ))}
-            </div>
+          {pageOpen && !scenerySection && (
+            <AircraftPage
+              aircraft={detail}
+              versions={detailVersions}
+              onSelect={openDetail}
+              onBack={goBack}
+              onPasteTarget={setPasteTarget}
+              categories={scan.categories}
+              onChanged={quietRescan}
+            />
           )}
-        </main>
+          {pageOpen && scenerySection && <SceneryPage pkg={sceneryDetail} onBack={goBack} onOpen={openScenery} />}
+        </div>
       </div>
-
-      <DetailDrawer
-        aircraft={detail}
-        open={Boolean(detail)}
-        onClose={() => setDetailId(null)}
-        onPasteTarget={setPasteTarget}
-        categories={scan ? scan.categories : []}
-        onRenamed={() => rescan({ quiet: true })}
-      />
-      <SceneryDrawer pkg={sceneryDetail} open={Boolean(sceneryDetail)} onClose={() => setSceneryId(null)} onOpen={openScenery} />
-      <SettingsDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        scan={scan}
-        onSettings={saveSettings}
-        onSourceChanged={changeSource}
-        onRescan={rescan}
-        onCacheCleared={() => artStore.reset([])}
-      />
 
       {phase === 'welcome' && <Welcome initialSource={settings.artSource} onStart={finishWelcome} />}
       {(phase === 'scanning' || phase === 'loading') && <ScanSplash progress={progress} />}
@@ -382,7 +500,7 @@ export function App() {
         }}
         onTheme={(theme) => saveSettings({ theme })}
         onRescan={rescan}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={() => changeSection('settings')}
       />
 
       <Toaster position="bottom-center" />

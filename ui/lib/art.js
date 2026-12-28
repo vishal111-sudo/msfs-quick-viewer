@@ -1,10 +1,13 @@
-// Artwork state shared by the grid, the detail panel and the photo sweep.
+// Artwork state shared by the grid, the aircraft page and the photo sweep.
 //
 // A tiny external store rather than React state: a photo landing should
 // re-render the one card showing it, not the whole grid, so each card
 // subscribes to its own aircraft through useArt().
 
 import { useSyncExternalStore } from 'react';
+
+import { coverOf } from './families.mjs';
+import { toast } from './ui.js';
 
 const api = window.api;
 
@@ -49,6 +52,19 @@ export const artStore = {
 /** The current art for one aircraft; re-renders only when that changes. */
 export function useArt(aircraftId) {
   return useSyncExternalStore(artStore.subscribe, () => art.get(aircraftId));
+}
+
+/** The picture for a set of versions; re-renders only when it changes. */
+export function useCover(versions) {
+  return useSyncExternalStore(artStore.subscribe, () => coverOf(versions, artStore.get));
+}
+
+/** Pick a picture file for an aircraft. */
+export async function chooseThumbnail(aircraftId) {
+  const chosen = await api.setArtOverride(aircraftId);
+  if (!chosen) return;
+  artStore.set(aircraftId, chosen);
+  toast('Photo updated');
 }
 
 /** Whether a lookup for this aircraft has finished, found or not. */

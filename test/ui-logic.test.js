@@ -101,13 +101,12 @@ test('sorts: scanner order by default, then by liveries or name', async () => {
 });
 
 test('toggling and clearing never mutate the previous filters', async () => {
-  const { toggleFilter, clearFacet, serialiseFilters, restoreFilters } = await load('filters.mjs');
+  const { toggleFilter, serialiseFilters, restoreFilters } = await load('filters.mjs');
   const before = new Map([['category', new Set(['Airliner'])]]);
   const after = toggleFilter(before, 'category', 'Piston');
   assert.deepEqual([...before.get('category')], ['Airliner']);
   assert.deepEqual([...after.get('category')].sort(), ['Airliner', 'Piston']);
   assert.equal(toggleFilter(new Map([['size', new Set(['Light'])]]), 'size', 'Light').has('size'), false);
-  assert.equal(clearFacet(after, 'category').has('category'), false);
   assert.deepEqual(serialiseFilters(restoreFilters({ category: ['Airliner'], size: [] })), { category: ['Airliner'] });
 });
 

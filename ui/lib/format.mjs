@@ -4,6 +4,9 @@ export function plural(count, one, many) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** Everything a person can set a control to. */
+export const CONTROL_KINDS = ['yoke', 'stick', 'sidestick', 'sideyoke', 'cyclic', 'none'];
+
 /** The hardware an aircraft calls for, in a word: any kind of stick is a Stick. */
 export function controlLabel(control) {
   return (
@@ -72,7 +75,7 @@ export function versionLabel(aircraft) {
   return aircraft.sealed ? 'Updates with the sim' : null;
 }
 
-/** The first few airport codes for a card; the panel lists them all. */
+/** The first few airport codes for a card; the page lists them all. */
 export function airportCodes(pkg, limit = 3) {
   const codes = pkg.airports.map((airport) => airport.ident).filter(Boolean);
   if (codes.length <= limit) return codes.join(' ');

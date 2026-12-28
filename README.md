@@ -1,10 +1,10 @@
 # MSFS Quick Viewer
 
 A portable Windows app that shows every aircraft installed in Microsoft Flight
-Simulator 2024 as a thumbnail grid, with categories, search and per-aircraft
-livery galleries.
+Simulator 2024 as photos on shelves, one shelf per category, with every version
+of an aircraft on one card and its liveries a click away.
 
-![Grid](docs/screenshot-grid.png)
+![Aircraft on shelves](docs/screenshot-library.png)
 
 ## Running it
 
@@ -33,7 +33,9 @@ certificate.
 * **Network**: fetches aircraft photos from Wikipedia or Wikimedia Commons,
   once per aircraft, only where no thumbnail exists on disk. For a stock
   aircraft it has no entry for, it looks the package's folder name up on
-  Wikidata, once, and asks Wikidata what engines each stock aircraft has. Set the photo source to **Off** in Settings and it makes no
+  Wikidata, once, and asks Wikidata what engines each stock aircraft has. With **Terrain** on, the
+  scenery map fetches ground heights for the area you look at from an open data
+  set on AWS, once per area. Set the photo source to **Off** in Settings and it makes no
   network requests at all. It sends nothing about you or your system.
 
 ## What it scans
@@ -60,10 +62,30 @@ Under each packages root it walks `Community`, `Community2024`, `Official*` and
 `isUserSelectable = 0` is dropped. Without that filter a typical install reports
 about 2,700 "aircraft" instead of about 170.
 
-## One card per aircraft
+## Browsing
 
-The card is the aircraft, not the package. Livery packs merge into the aircraft
-they decorate, and clicking a card lists every installed livery. Where one
+Aircraft sit on shelves by category, the fullest first, and **See all** opens a
+shelf as a grid. The switch at the top shows only what suits a **Yoke** or a
+**Stick**. **Filter** holds everything else, and what is filtering shows as chips
+you can remove one at a time.
+
+A card is a family: every Boeing 737 you have, whoever made it, is one card that
+says how many versions it holds. Families are keyed on ICAO type designators,
+so a new add-on that declares its type joins the right one by itself. One that
+declares none is matched by its model name, and stands alone if that says
+nothing either. Search looks inside families and shows the version it found.
+
+Opening a card gives its page: the photo, the versions, the liveries of the
+chosen version, and **Details and files** folded away underneath. Right-click a
+card to open its folder, set its photo, or set yoke or stick for it. Arrow keys
+move between cards, Enter opens one, and Esc or the mouse's back button returns.
+
+![An aircraft's page](docs/screenshot-aircraft.png)
+
+## What counts as one aircraft
+
+A version is an aircraft, not a package. Livery packs merge into the aircraft
+they decorate, and its page lists every installed livery. Where one
 folder holds several aircraft, the livery's `required_tags` are matched to the
 `[Tags]` on the parts each preset is built from, as the sim does. A folder with
 no `livery.cfg`, or one asking for a tag that no part carries, is shared texture
@@ -106,8 +128,8 @@ real aircraft names, and a photo source chosen in Settings.
 Photos are fetched once in the background after a scan and cached to disk, so
 every later launch is offline and instant. The header reports overall progress.
 
-Where a match is wrong, the detail panel offers **Find a different photo**,
-**Paste image** (Ctrl+V) and **Set thumbnail...**. A thumbnail you set yourself
+Where a match is wrong, the aircraft's details offer **Find a different photo**,
+**Paste image** (Ctrl+V) and **Choose a picture...**. A thumbnail you set yourself
 is never overwritten.
 
 ## Scenery
@@ -141,7 +163,7 @@ anything:
   other, and the files cannot show which.
 * **Same developer:** often a deliberate pair.
 * **Over a handcrafted stock airport:** normal, and only worth knowing. Shown in
-  the package's panel, with whether the stock version is switched off.
+  the package's page, with whether the stock version is switched off.
 
 Each add-on airport also says what the sim shows there without it, and the
 **Stock airport** filter sorts by it:
@@ -154,13 +176,28 @@ Each add-on airport also says what the sim shows there without it, and the
 That is read from the stock packages on this install, so it follows whatever
 edition and updates you have.
 
-The Map view shows the same packages on a world map, and the sidebar filters
-apply to it. Nearby airports merge into a numbered marker that zooms in when
+Scenery opens on a world map, and **Photos** shows the same packages on shelves
+by continent. Filters apply to both. Nearby airports merge into a numbered marker that zooms in when
 clicked, and add-ons for the same airport open a list. Amber marks a possible
 conflict. **Handcrafted stock airports** adds the sim's own handcrafted
 airports as hollow markers, so you can see where the default scenery is
-detailed. The map is bundled, so it works offline. Base map data is from
-[Natural Earth](https://www.naturalearthdata.com/), which is public domain.
+detailed. The map shows lakes, rivers,
+state and country lines, and more names the closer you zoom. It is bundled, so
+it works offline. Its data is from
+[Natural Earth](https://www.naturalearthdata.com/) at 1:10 million, which is
+public domain. Dashed lines are disputed borders. `node scripts/build-map.js
+<folder>` rebuilds it from a fresh download.
+
+**Terrain** colors the land by height and shades the mountains, and shows the
+ground height in feet under your mouse. It is good for picking somewhere to fly,
+not for navigation. Heights are fetched as you look around and kept on disk (up
+to 200 MB), so an area you have seen works offline. They come from
+[Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) by Mapzen, open
+data with no key or account. Hover over the credit on the map for the full list of sources.
+
+![Terrain](docs/screenshot-terrain.png)
+
+![Scenery map](docs/screenshot-map.png)
 
 Airport data is from [OurAirports](https://ourairports.com/data/), also public
 domain. `node scripts/build-airports.js <folder>` rebuilds it from a fresh
@@ -171,13 +208,14 @@ city packs have no location because they contain no airport record.
 
 ## Look
 
-The interface takes its look from flightsimulator.com so it feels at home next
-to the sim: black, white type, one sky blue, Bebas Neue for headings and Open
-Sans for everything else. Dark, light, or match Windows, chosen in Settings.
-Light mode uses a darker blue, because the site's blue measures 2.3:1 on white.
+It is built to look like a Windows 11 app: its own title bar with the search in
+it, Segoe UI Variable, rounded corners, your Windows accent color, and Mica
+behind the window. Windows 10 and the first Windows 11 cannot draw Mica and get
+a solid background. Dark, light, or match Windows, chosen in Settings. An
+accent too dark or too light to read is lightened or darkened until it is.
 
 Ctrl+K opens a jump menu that goes straight to any aircraft, scenery package
-or action, and `/` puts the cursor in the filter box.
+or action, and `/` puts the cursor in the search box.
 
 ![Light theme](docs/screenshot-light.png)
 
@@ -221,7 +259,7 @@ names), and whatever is accepted is marked **Named by search** on the
 aircraft and listed in Settings.
 
 Any stock aircraft's name can be put right by hand: **Wrong name?** in its
-panel searches Wikidata and lets you pick the aircraft, or takes a name you
+details searches Wikidata and lets you pick the aircraft, or takes a name you
 type. That wins over the catalog and the search, is kept on this computer
 only, and **Undo** puts the app's own name back.
 
@@ -233,17 +271,17 @@ matching is only the fallback for packages that keep even that encrypted.
 A stock aircraft's engine comes from Wikidata's "powered by" statement where
 one exists, otherwise from its category where the category names the engine
 (a Piston aircraft has a piston engine), otherwise it stays Unknown. The
-aircraft panel says which. Add-ons always use what their own files state,
+aircraft's details say which. Add-ons always use what their own files state,
 including the flight model's `engines.cfg` when no descriptive field is
 filled in.
 
 Each aircraft says whether it is flown with a **Yoke** or a **Stick**, on its
-card and as a filter, for anyone who has both and wants the right one on the
-desk. A sidestick and a Cirrus side yoke count as a stick; the aircraft panel
-says which it is. The answer comes from a list keyed on ICAO type designators,
+card and in the switch at the top, for anyone who has both and wants the right one on the
+desk. A sidestick and a Cirrus side yoke count as a stick; the aircraft's
+details say which it is. A family whose versions differ says Mixed. The answer comes from a list keyed on ICAO type designators,
 with stock aircraft listed by package. An add-on whose type is not listed has
 its cockpit files read. A type nobody has confirmed shows as Unknown, and any
-answer can be changed in the panel.
+answer can be changed there.
 
 Three things are curated word lists tuned against one library, and will have
 gaps: equipment vs role words, category keywords, and the stock aircraft
@@ -258,7 +296,7 @@ report.
 
 Airliner, Business Jet, Cargo, Turboprop, Piston, Glider, Helicopter, Military,
 Vintage, Ultralight, Other. Derived from `ui_typerole`, `Category`,
-`icao_engine_type`, `icao_WTC` and the name. Sidebar facets for engine, size,
+`icao_engine_type`, `icao_WTC` and the name. Filters for engine, size,
 source and developer cut across the same set.
 
 ## Building
@@ -279,10 +317,7 @@ the library that does it best:
   buttons, selects, toggles, checkboxes and dialogs. Its code is copied into
   `ui/components/ui`, so it can be read and changed.
 * [Sonner](https://sonner.emilkowal.ski) for toasts.
-* [Vaul](https://vaul.emilkowal.ski) for the side panels, which can be
-  dragged shut by their header.
 * [cmdk](https://cmdk.paco.me) for the jump menu (Ctrl+K).
-* [NumberFlow](https://number-flow.barvian.me) for the counts above the grid.
 * One [Magic UI](https://magicui.design) piece, the beam on the welcome
   screen.
 
@@ -308,7 +343,7 @@ Build the UI first (`npm run build:ui`) for the `electron` ones.
 node scripts/probe-scan.js                # full scan: counts, categories, developers
 node scripts/probe.js <packageName>       # detail for one package
 npx electron scripts/smoke.js             # boot, screenshot, report console errors
-npx electron scripts/ui-checks.js         # scenery tiers, map layer, naming and controls by hand
+npx electron scripts/ui-checks.js         # shelves, search, keyboard, map layer, naming and controls by hand
 npx electron scripts/probe-first-run.js   # a new user's first launch, on a timeline
 npx electron scripts/inspect.js           # contrast in both themes, fails below WCAG AA
 npx electron scripts/screenshots.js       # regenerate the README screenshots
@@ -332,17 +367,24 @@ src/main/
   identify.js           names stock aircraft the catalog lacks, by search
   corrections.js        stock aircraft names set by hand
   stockengines.js       what powers a stock aircraft
+  families.js           which family card an aircraft goes on
+  window-look.js        Mica and the window buttons
   parsers/              cfg, locpak, package, streamed, taxonomy, bgl,
                         registration
   airports.js           airport lookup by position and by code
   data/airports.tsv     the world's airports (generated)
   data/aircraft-catalog.js
 ui/
-  components/           App, TopBar, Sidebar, AircraftCard, DetailDrawer,
-                        SettingsDrawer, Welcome, ScanSplash, ...
+  components/           App, TitleBar, NavRail, Library, Shelf, FamilyCard,
+                        AircraftPage, SceneryPage, SettingsPage, ...
+  lib/families.mjs      family cards and shelves (tested)
+  lib/accent.mjs        the Windows accent, kept readable (tested)
   lib/filters.mjs       filtering, facet counts, sorting (tested)
   lib/format.mjs        labels and estimates (tested)
   lib/map.mjs           map projection, zoom, marker grouping (tested)
+  lib/basemap.mjs       the drawn map's data and label placing (tested)
+  lib/terrain.mjs       heights to colors and shading (tested)
+  data/basemap.json     lakes, rivers, borders and names (generated)
   lib/art.js            photo store and background sweep
   components/ui/        shadcn/ui components and the app's wrappers on them
   theme.css             the look: colour, type, radius
@@ -357,6 +399,6 @@ that allows no remote content and no script but the app's own. One relaxation:
 `style` attributes (a progress bar's width, a popup's position) and render
 broken without it. Inline `<style>` blocks stay blocked: libraries that would
 add one at runtime have that switched off at build time and their CSS loaded
-as a file instead, and NumberFlow's are allowed by hash. Images are served through a custom
+as a file instead. Images are served through a custom
 `msfsart://` scheme that only reads from the scanned package roots and the
 app's own cache directory. Fetched images are stored locally, never hotlinked.

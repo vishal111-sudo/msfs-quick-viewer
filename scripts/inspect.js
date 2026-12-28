@@ -8,8 +8,7 @@
 // Contrast is measured from the computed tokens rather than from theme.css,
 // so it checks what the page actually resolves, overrides and all. Each text
 // token is tested against every surface it can sit on and the worst case is
-// reported. The accent is also tested over the accent-tinted selected row,
-// which is where both previous contrast failures in this app were found.
+// reported. Muted text is also tested over the accent-tinted chosen option.
 
 const os = require('node:os');
 const path = require('node:path');
@@ -21,8 +20,10 @@ app.setName('MSFS Quick Viewer');
 // A throwaway profile: the measurement needs the page, not a scan.
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'msfsqv-inspect-')));
 
-const MEASURE = `(() => {
+const MEASURE = `(async () => {
   document.documentElement.dataset.theme = '__THEME__';
+  // The Windows accent is repainted for the new theme a moment later.
+  await new Promise((resolve) => setTimeout(resolve, 50));
   const css = getComputedStyle(document.documentElement);
   const tok = (name) => css.getPropertyValue(name).trim();
   // Vite's CSS minifier rewrites rgb() as hex, so read both.
@@ -65,12 +66,13 @@ const MEASURE = `(() => {
     if (min < 4.5) fails.push(text + ' ' + min + ':1 on ' + against);
   }
 
-  // A selected facet: accent text over the accent tinted at 6% on the sidebar.
+  // A chosen option on the welcome screen: its quiet note over the accent tint.
   const accent = channels(tok('--accent-primary'), '--accent-primary');
-  const subtleAlpha = channels(tok('--accent-primary-subtle'), '--accent-primary-subtle')[3];
+  // Written as a mix of the accent and nothing: "... 14%, transparent".
+  const subtleAlpha = parseFloat((tok('--accent-primary-subtle').match(/([\\d.]+)%/) || [])[1]) / 100;
   const selectedRow = over(accent, subtleAlpha, channels(tok('--bg-surface'), '--bg-surface'));
-  const selected = ratio(accent, selectedRow);
-  if (selected < 4.5) fails.push('accent on selected row ' + selected + ':1');
+  const selected = ratio(channels(tok('--text-muted'), '--text-muted'), selectedRow);
+  if (selected < 4.5) fails.push('muted text on selected row ' + selected + ':1');
 
   // A primary button, and the chosen segment of a toggle: --on-accent text on the accent.
   const button = ratio(channels(tok('--on-accent'), '--on-accent'), channels(tok('--accent-primary'), '--accent-primary'));
@@ -81,7 +83,7 @@ const MEASURE = `(() => {
 
   return {
     worstCase: worst,
-    accentOnSelectedRow: selected,
+    mutedOnSelectedRow: selected,
     primaryButtonText: button,
     failsAA: fails,
   };
