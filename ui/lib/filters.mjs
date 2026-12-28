@@ -3,8 +3,12 @@
 // Plain functions over plain data, kept out of the components so the rules
 // can be tested without a browser (test/ui-logic.test.js).
 
+import { controlLabel } from './format.mjs';
+
 export const FACETS = [
   { key: 'category', label: 'Category', of: (a) => a.category },
+  // What to have on the desk before flying it.
+  { key: 'control', label: 'Controls', of: (a) => (a.control ? controlLabel(a.control) : null) },
   { key: 'source', label: 'Source', of: (a) => a.source },
   { key: 'engineType', label: 'Engine', of: (a) => a.engineType },
   { key: 'size', label: 'Size', of: (a) => (a.size === 'Unknown' ? null : a.size) },

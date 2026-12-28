@@ -237,6 +237,14 @@ aircraft panel says which. Add-ons always use what their own files state,
 including the flight model's `engines.cfg` when no descriptive field is
 filled in.
 
+Each aircraft says whether it is flown with a **Yoke** or a **Stick**, on its
+card and as a filter, for anyone who has both and wants the right one on the
+desk. A sidestick and a Cirrus side yoke count as a stick; the aircraft panel
+says which it is. The answer comes from a list keyed on ICAO type designators,
+with stock aircraft listed by package. An add-on whose type is not listed has
+its cockpit files read. A type nobody has confirmed shows as Unknown, and any
+answer can be changed in the panel.
+
 Three things are curated word lists tuned against one library, and will have
 gaps: equipment vs role words, category keywords, and the stock aircraft
 catalog. A gap costs a worse name or a broader category, never a crash.
@@ -300,7 +308,7 @@ Build the UI first (`npm run build:ui`) for the `electron` ones.
 node scripts/probe-scan.js                # full scan: counts, categories, developers
 node scripts/probe.js <packageName>       # detail for one package
 npx electron scripts/smoke.js             # boot, screenshot, report console errors
-npx electron scripts/ui-checks.js         # scenery tiers, map layer, naming by hand
+npx electron scripts/ui-checks.js         # scenery tiers, map layer, naming and controls by hand
 npx electron scripts/probe-first-run.js   # a new user's first launch, on a timeline
 npx electron scripts/inspect.js           # contrast in both themes, fails below WCAG AA
 npx electron scripts/screenshots.js       # regenerate the README screenshots

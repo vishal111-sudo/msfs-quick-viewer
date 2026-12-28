@@ -34,6 +34,9 @@ contextBridge.exposeInMainWorld('api', {
   searchNames: (query) => ipcRenderer.invoke('names:search', query),
   correctName: (aircraftId, choice) => ipcRenderer.invoke('names:correct', aircraftId, choice),
 
+  /** Yoke or stick, set by hand; null clears it. */
+  setControl: (aircraftId, kind) => ipcRenderer.invoke('controls:set', aircraftId, kind),
+
   openPath: (target) => ipcRenderer.invoke('shell:openPath', target),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
 

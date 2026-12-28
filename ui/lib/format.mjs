@@ -4,6 +4,27 @@ export function plural(count, one, many) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** The hardware an aircraft calls for, in a word: any kind of stick is a Stick. */
+export function controlLabel(control) {
+  return (
+    { yoke: 'Yoke', stick: 'Stick', sidestick: 'Stick', sideyoke: 'Stick', cyclic: 'Cyclic', none: 'Other' }[control] || 'Unknown'
+  );
+}
+
+/** The same, saying which kind. */
+export function controlDetail(control) {
+  return (
+    {
+      yoke: 'Yoke',
+      stick: 'Stick (center)',
+      sidestick: 'Stick (sidestick)',
+      sideyoke: 'Stick (side yoke)',
+      cyclic: 'Cyclic (helicopter)',
+      none: 'Neither',
+    }[control] || 'Unknown'
+  );
+}
+
 /** A value for a details table, with a dash for anything missing. */
 export function orDash(value) {
   return value === undefined || value === null || value === '' ? '—' : String(value);

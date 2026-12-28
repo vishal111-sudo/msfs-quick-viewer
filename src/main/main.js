@@ -9,6 +9,7 @@ const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, net, protocol, she
 const { scanAll, listInstalls } = require('./scanner');
 const { identifySlugs, readIdentified, searchAircraft, entryForItem } = require('./identify');
 const { readCorrections, saveCorrection } = require('./corrections');
+const { readControlChoices, saveControlChoice } = require('./controls');
 const { enginesFor, readEngines } = require('./stockengines');
 const { resolvePackagesRoot, candidateLocations } = require('./roots');
 const { JsonStore, DEFAULT_SETTINGS } = require('./store');
@@ -159,11 +160,13 @@ async function identifyUnknown(slugs, engineTitles) {
 const identifyCacheFile = () => path.join(app.getPath('userData'), 'identified-aircraft.json');
 const enginesCacheFile = () => path.join(app.getPath('userData'), 'stock-engines.json');
 const correctionsFile = () => path.join(app.getPath('userData'), 'aircraft-corrections.json');
+const controlsFile = () => path.join(app.getPath('userData'), 'aircraft-controls.json');
 
 async function runScan() {
   const result = await scanAll({
     searched: await readIdentified(identifyCacheFile()),
     corrected: await readCorrections(correctionsFile()),
+    controlChoices: await readControlChoices(controlsFile()),
     stockEngines: await readEngines(enginesCacheFile()),
     extraRoots: settings.get('extraRoots'),
     onProgress: (progress) => {
@@ -275,6 +278,14 @@ function registerIpc() {
     if (choice && !saved) return { ok: false };
     // A photo found under the old name is likely of the wrong aircraft.
     await artCache.forget(aircraftId);
+    return { ok: true };
+  });
+
+  // Yoke or stick, set by hand. Null goes back to the app's own answer.
+  ipcMain.handle('controls:set', async (_event, aircraftId, kind) => {
+    const aircraft = findAircraft(aircraftId);
+    if (!aircraft || !aircraft.controlKey) return { ok: false };
+    await saveControlChoice(controlsFile(), aircraft.controlKey, kind);
     return { ok: true };
   });
 

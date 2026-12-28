@@ -64,7 +64,11 @@ app.whenReady().then(async () => {
   for (let i = 0; i < 40; i += 1) {
     const state = await run(`(() => {
       const button = document.querySelector('#welcome .welcome-start');
-      if (!button) return document.getElementById('welcome') ? 'loading' : 'none';
+      if (!button) {
+        // Before the page has mounted neither screen exists; that is not "past it".
+        const mounted = document.getElementById('splash') || document.querySelector('.card');
+        return mounted && !document.getElementById('welcome') ? 'none' : 'loading';
+      }
       if (button.disabled) return 'loading';
       button.click();
       return 'clicked';
@@ -205,9 +209,52 @@ app.whenReady().then(async () => {
     }
   }
 
+  // ---- Yoke or stick: the filter, then changing one by hand and back.
+  const kinds = await run(`(() => {
+    const facet = [...document.querySelectorAll('.facet')].find((node) => /^Controls/.test(node.textContent.trim()));
+    return facet ? facet.textContent : null;
+  })()`);
+  check(Boolean(kinds) && /Yoke/.test(kinds) && /Stick/.test(kinds), 'aircraft have a Controls filter with yoke and stick');
+
+  await run("__qv.close('detail')");
+  await wait(600);
+  const yokeCard = await run(`(() => {
+    const card = [...document.querySelectorAll('.card')].find((node) => (node.querySelector('.card-control') || {}).textContent === 'Yoke');
+    if (!card) return null;
+    card.click();
+    return card.dataset.id;
+  })()`);
+  check(Boolean(yokeCard), 'a card says Yoke');
+  if (yokeCard) {
+    await wait(800);
+    const badge = () => run(`(document.querySelector('.card[data-id="' + CSS.escape(${JSON.stringify(yokeCard)}) + '"] .card-control') || {}).textContent`);
+    const until = async (want) => {
+      for (let i = 0; i < 40; i += 1) {
+        await wait(500);
+        if ((await badge()) === want) return true;
+      }
+      return false;
+    };
+    const pick = async (label) => {
+      await run("document.getElementById('control-choice').click(); true");
+      await wait(500);
+      return run(`(() => {
+        const option = [...document.querySelectorAll('[role=option]')].find((node) => node.textContent.trim() === ${JSON.stringify(label)});
+        if (option) option.click();
+        return Boolean(option);
+      })()`);
+    };
+    check((await pick('Stick (center)')) && (await until('Stick')), 'the control can be set by hand');
+    check((await pick('Let the app decide')) && (await until('Yoke')), 'and handed back to the app');
+  }
+
   const rejections = await run('window.__rejections || []').catch(() => []);
   check(errors.length === 0 && rejections.length === 0, 'no renderer errors', [...errors, ...rejections].slice(0, 3).join(' | '));
 
   console.log(problems.length ? `UI CHECKS FAILED (${problems.length})` : 'UI CHECKS OK');
   app.exit(problems.length ? 1 : 0);
+}).catch((err) => {
+  // Without this a throw above leaves the window open and the run hanging.
+  console.error('UI CHECKS FAILED:', err.message);
+  app.exit(1);
 });

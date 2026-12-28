@@ -729,6 +729,13 @@ body {
 }
 
 /* Putting a stock aircraft's name right, inline in the detail panel. */
+.controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .name-fix-panel {
   display: grid;
   gap: 8px;

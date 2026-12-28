@@ -581,8 +581,10 @@ async function scanPackage(pkgDir, { source, label }) {
   const airplanesRoot = path.join(pkgDir, 'SimObjects', 'Airplanes');
   const airframes = [];
   const parts = [];
+  const airframeDirs = [];
   for (const entry of await readDir(airplanesRoot)) {
     if (!entry.isDirectory()) continue;
+    airframeDirs.push(path.join(airplanesRoot, entry.name));
     // Kept even when the folder is skipped below: a developer may ship the
     // parts in one package and the presets that use them in another.
     parts.push(...(await readParts(path.join(airplanesRoot, entry.name), entry.name)));
@@ -624,6 +626,8 @@ async function scanPackage(pkgDir, { source, label }) {
     airframes,
     /** Attachments in this package, whichever package's presets use them. */
     parts,
+    /** Every airframe folder here, including those that only hold parts. */
+    airframeDirs,
   };
 }
 

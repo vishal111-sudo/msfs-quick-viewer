@@ -162,3 +162,12 @@ test('a word that starts a name ranks above one buried inside another', async ()
   const buried = matchScore('aircraft y', 'bus', ['Airbus A320']);
   assert.ok(starts > buried && buried > 0, `${starts} vs ${buried}`);
 });
+
+test('the Controls filter groups every kind of stick, and leaves unknowns visible', async () => {
+  const { facetGroups } = await load('filters.mjs');
+  const { controlLabel } = await load('format.mjs');
+  assert.equal(controlLabel('sidestick'), 'Stick');
+  const items = ['yoke', 'stick', 'sidestick', 'sideyoke', 'cyclic', 'unknown'].map((control, i) => ({ ...LIBRARY[0], id: String(i), control }));
+  const group = facetGroups(items, view()).find((g) => g.key === 'control');
+  assert.deepEqual(Object.fromEntries(group.values.map(({ value, count }) => [value, count])), { Stick: 3, Yoke: 1, Cyclic: 1, Unknown: 1 });
+});

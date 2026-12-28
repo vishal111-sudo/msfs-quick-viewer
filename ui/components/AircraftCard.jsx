@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useRef } from 'react';
 
 import { requestArt, useArt, useLookedUp } from '../lib/art.js';
-import { placeholderLabel } from '../lib/format.mjs';
+import { controlDetail, controlLabel, placeholderLabel } from '../lib/format.mjs';
 
 /**
  * One observer for every card: a card scrolled within 300px of the viewport
@@ -74,6 +74,11 @@ function AircraftCardImpl({ aircraft, artSource, onOpen }) {
         <div className="card-badges">
           {aircraft.variantCount > 1 && <span className="badge">{aircraft.variantCount} var</span>}
           {aircraft.liveryCount > 0 && <span className="badge">{aircraft.liveryCount} liv</span>}
+          {aircraft.control && aircraft.control !== 'unknown' && (
+            <span className="badge card-control" title={controlDetail(aircraft.control)}>
+              {controlLabel(aircraft.control)}
+            </span>
+          )}
           {!aircraft.enabled && <span className="badge quiet">disabled</span>}
         </div>
       </div>

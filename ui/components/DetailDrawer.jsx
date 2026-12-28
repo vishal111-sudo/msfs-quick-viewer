@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { SidePanel, useLast } from '@/components/ui/side-panel';
 
 import { artStore, requestArt, useArt } from '../lib/art.js';
+import { ControlsNote } from './ControlsNote.jsx';
 import { NameFix } from './NameFix.jsx';
 import { orDash, versionLabel } from '../lib/format.mjs';
 import { toast } from '../lib/ui.js';
@@ -147,6 +148,8 @@ export function DetailDrawer({ aircraft: current, open, onClose, onPasteTarget, 
             </Button>
           )}
         </div>
+
+        <ControlsNote aircraft={aircraft} onSaved={onRenamed} />
 
         <section className="section">
           <h3>Details</h3>

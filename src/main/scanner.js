@@ -24,6 +24,7 @@ let stockEngines = new Map();
 const taxonomy = require('./parsers/taxonomy');
 const { chooseGroup } = require('./parsers/variants');
 const { indexParts, fitByTags } = require('./parsers/livery-tags');
+const { controlFromFiles, controlsFor, fromType } = require('./controls');
 
 const CONCURRENCY = 8;
 
@@ -1170,9 +1171,35 @@ function finalise(aircraft) {
 }
 
 /**
+ * Say whether each aircraft is flown with a yoke or a stick. Cockpit files are
+ * read only for add-ons whose type is not listed, once per airframe folder.
+ */
+async function addControls(entries, aircraft, packages, choices = new Map()) {
+  const read = new Map();
+  const fromFiles = (frameKey) => {
+    if (!read.has(frameKey)) {
+      const dirs = packages.filter((pkg) => !pkg.sealed).flatMap((pkg) => pkg.airframeDirs.filter((dir) => path.basename(dir).toLowerCase() === frameKey));
+      read.set(frameKey, controlFromFiles(dirs));
+    }
+    return read.get(frameKey);
+  };
+  await mapLimit(aircraft, CONCURRENCY, async (record, index) => {
+    // Stock aircraft are filed under their slug, like a name set by hand.
+    record.controlKey = record.sealed ? `stock:${record.stockSlug}` : record.id;
+    const { frameKey } = entries[index];
+    const known = {
+      chosen: choices.get(record.controlKey),
+      fromFiles: !record.sealed && frameKey && !fromType(record) ? await fromFiles(frameKey) : null,
+    };
+    Object.assign(record, controlsFor(record, known));
+  });
+}
+
+/**
  * Scan every detected install and aggregate the result into aircraft records.
  * @param {object} [options]
  * @param {string[]} [options.extraRoots] additional packages roots to include
+ * @param {Map<string, string>} [options.controlChoices] yoke or stick, as set by hand
  * @param {string[]} [options.roots] scan only these packages roots, skipping detection
  * @param {(progress: object) => void} [options.onProgress]
  */
@@ -1250,10 +1277,10 @@ async function scanAll(options = {}) {
   routePendingLiveries(byKey, pendingLiveries, partIndex);
   reconcileDuplicates(byKey);
 
-  const aircraft = [...byKey.values()]
-    .filter((entry) => entry.hasBase || entry.liveries.length)
-    .map(finalise)
-    .sort(byAircraftThenDeveloper);
+  const entries = [...byKey.values()].filter((entry) => entry.hasBase || entry.liveries.length);
+  const aircraft = entries.map(finalise);
+  await addControls(entries, aircraft, allPackages, options.controlChoices);
+  aircraft.sort(byAircraftThenDeveloper);
 
   return {
     scannedAt: new Date().toISOString(),
