@@ -110,7 +110,7 @@ const CATALOG = {
   'cabri-g2': { name: 'Cabri G2', manufacturer: 'Guimbal', category: 'Helicopter', wiki: 'Guimbal Cabri G2' },
   r66: { name: 'R66 Turbine', manufacturer: 'Robinson', category: 'Helicopter', wiki: 'Robinson R66' },
   aircrane: { name: 'S-64 Air Crane', manufacturer: 'Erickson', category: 'Helicopter', wiki: 'Sikorsky S-64 Skycrane' },
-  s12g: { name: 'S-12G', manufacturer: 'Rotorway', category: 'Helicopter' },
+  s12g: { name: 'S12-G', manufacturer: 'Stemme', category: 'Glider', wiki: 'Stemme S12' },
 
   // --- Military / warbirds ---
   a10c: { name: 'A-10C Thunderbolt II', manufacturer: 'Fairchild Republic', category: 'Military', wiki: 'Fairchild Republic A-10 Thunderbolt II' },
