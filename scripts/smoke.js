@@ -80,7 +80,11 @@ app.whenReady().then(async () => {
       .executeJavaScript(`(() => {
         // The welcome and splash screens are only in the page while showing.
         const button = document.querySelector('#welcome .welcome-start');
-        if (!button) return document.getElementById('welcome') ? 'loading' : 'none';
+        if (!button) {
+          // Before the page has mounted neither screen exists; that is not "past it".
+          const mounted = document.getElementById('splash') || document.querySelector('.card');
+          return mounted && !document.getElementById('welcome') ? 'none' : 'loading';
+        }
         if (button.disabled) return 'loading';
         button.click();
         return 'clicked';
